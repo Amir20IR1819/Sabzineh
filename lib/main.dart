@@ -10,6 +10,7 @@ import 'screens/customers_screen.dart';
 import 'screens/debt_alerts_screen.dart';
 import 'screens/stock_alerts_screen.dart';
 import 'screens/expenses_screen.dart';
+import 'screens/suppliers_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -222,6 +223,13 @@ class MoreScreen extends StatelessWidget {
         color: Color(0xFF7B1FA2),
         pageType: 'expenses',
       ),
+      _MoreModule(
+        title: 'مدیریت تأمین‌کنندگان',
+        description: 'ثبت فروشندگان، گردش حساب و پرداخت بدهی',
+        icon: Icons.local_shipping_outlined,
+        color: Color(0xFF16834A),
+        pageType: 'suppliers',
+      ),
     ];
 
     return Directionality(
@@ -269,6 +277,9 @@ class MoreScreen extends StatelessWidget {
                           break;
                         case 'expenses':
                           _openPage(context, const ExpensesScreen());
+                          break;
+                        case 'suppliers':
+                          _openPage(context, const SuppliersScreen());
                           break;
                       }
                     },
