@@ -1,11 +1,11 @@
 
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+
 import 'screens/dashboard_screen.dart';
 import 'screens/products_screen.dart';
+import 'screens/checkout_screen.dart';
 
 void main() {
-  WidgetsFlutterBinding.ensureInitialized();
   runApp(const SabzinehApp());
 }
 
@@ -17,29 +17,23 @@ class SabzinehApp extends StatelessWidget {
     return MaterialApp(
       title: 'سبزینه',
       debugShowCheckedModeBanner: false,
-      locale: const Locale('fa'),
-      supportedLocales: const [Locale('fa'), Locale('en')],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF167C52),
+          seedColor: const Color(0xFF168447),
+          brightness: Brightness.light,
         ),
-        scaffoldBackgroundColor: const Color(0xFFF4F7F5),
+        scaffoldBackgroundColor: const Color(0xFFF5F8F5),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.white,
-          elevation: 0,
+          centerTitle: false,
+          backgroundColor: Color(0xFFF5F8F5),
         ),
-        cardTheme: CardThemeData(
-          color: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
+        cardTheme: const CardThemeData(
+          elevation: 1,
+          margin: EdgeInsets.symmetric(vertical: 4),
+        ),
+        inputDecorationTheme: const InputDecorationTheme(
+          border: OutlineInputBorder(),
         ),
       ),
       home: const MainShell(),
@@ -55,106 +49,126 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> {
-  int selectedIndex = 0;
+  int _currentIndex = 0;
 
-  final List<String> titles = [
-    'داشبورد',
-    'مدیریت کالا',
-    'صندوق فروش',
-    'مشتریان',
-    'تأمین‌کنندگان',
-    'گزارش فروش',
-    'هزینه‌ها',
-    'کارمندان',
-    'تنظیمات',
+  final List<Widget> _pages = const [
+    DashboardScreen(),
+    ProductsScreen(),
+    CheckoutScreen(),
+    PlaceholderModuleScreen(
+      title: 'مشتریان',
+      description: 'مدیریت مشتریان، حساب‌ها و بدهی‌ها در مراحل بعدی فعال می‌شود.',
+      icon: Icons.people_alt_outlined,
+    ),
+    PlaceholderModuleScreen(
+      title: 'بیشتر',
+      description: 'تنظیمات، گزارش‌ها، انبارها و سایر امکانات سبزینه در این بخش قرار می‌گیرند.',
+      icon: Icons.grid_view_rounded,
+    ),
   ];
 
-  final List<IconData> icons = [
-    Icons.dashboard_outlined,
-    Icons.inventory_2_outlined,
-    Icons.point_of_sale_outlined,
-    Icons.people_alt_outlined,
-    Icons.local_shipping_outlined,
-    Icons.receipt_long_outlined,
-    Icons.account_balance_wallet_outlined,
-    Icons.badge_outlined,
-    Icons.settings_outlined,
+  final List<NavigationDestination> _destinations = const [
+    NavigationDestination(
+      icon: Icon(Icons.dashboard_outlined),
+      selectedIcon: Icon(Icons.dashboard),
+      label: 'خانه',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.inventory_2_outlined),
+      selectedIcon: Icon(Icons.inventory_2),
+      label: 'کالاها',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.point_of_sale_outlined),
+      selectedIcon: Icon(Icons.point_of_sale),
+      label: 'صندوق',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.people_outline),
+      selectedIcon: Icon(Icons.people),
+      label: 'مشتریان',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.more_horiz),
+      selectedIcon: Icon(Icons.more),
+      label: 'بیشتر',
+    ),
   ];
 
-  Widget currentPage() {
-    if (selectedIndex == 0) {
-      return const DashboardScreen();
-    }
-
-    if (selectedIndex == 1) {
-      return const ProductsScreen();
-    }
-
-    return PlaceholderPage(title: titles[selectedIndex], icon: icons[selectedIndex]);
-  }
-
-  void navigate(int index) {
-    setState(() => selectedIndex = index);
+  void _navigate(int index) {
+    setState(() => _currentIndex = index);
   }
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final desktop = constraints.maxWidth >= 850;
+        final isDesktop = constraints.maxWidth >= 850;
 
-        if (desktop) {
-          return Scaffold(
-            body: Row(
-              children: [
-                NavigationRail(
-                  selectedIndex: selectedIndex,
-                  onDestinationSelected: navigate,
-                  extended: constraints.maxWidth >= 1100,
-                  backgroundColor: Colors.white,
-                  indicatorColor: const Color(0xFFE1F1E8),
-                  destinations: List.generate(
-                    titles.length,
-                    (index) => NavigationRailDestination(
-                      icon: Icon(icons[index]),
-                      label: Text(titles[index]),
+        if (isDesktop) {
+          return Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              body: Row(
+                children: [
+                  NavigationRail(
+                    selectedIndex: _currentIndex,
+                    onDestinationSelected: _navigate,
+                    labelType: NavigationRailLabelType.all,
+                    backgroundColor: const Color(0xFFEAF3EC),
+                    destinations: const [
+                      NavigationRailDestination(
+                        icon: Icon(Icons.dashboard_outlined),
+                        selectedIcon: Icon(Icons.dashboard),
+                        label: Text('خانه'),
+                      ),
+                      NavigationRailDestination(
+                        icon: Icon(Icons.inventory_2_outlined),
+                        selectedIcon: Icon(Icons.inventory_2),
+                        label: Text('کالاها'),
+                      ),
+                      NavigationRailDestination(
+                        icon: Icon(Icons.point_of_sale_outlined),
+                        selectedIcon: Icon(Icons.point_of_sale),
+                        label: Text('صندوق'),
+                      ),
+                      NavigationRailDestination(
+                        icon: Icon(Icons.people_outline),
+                        selectedIcon: Icon(Icons.people),
+                        label: Text('مشتریان'),
+                      ),
+                      NavigationRailDestination(
+                        icon: Icon(Icons.more_horiz),
+                        selectedIcon: Icon(Icons.more),
+                        label: Text('بیشتر'),
+                      ),
+                    ],
+                  ),
+                  const VerticalDivider(width: 1),
+                  Expanded(
+                    child: IndexedStack(
+                      index: _currentIndex,
+                      children: _pages,
                     ),
                   ),
-                ),
-                const VerticalDivider(width: 1),
-                Expanded(child: currentPage()),
-              ],
+                ],
+              ),
             ),
           );
         }
 
-        return Scaffold(
-          body: currentPage(),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: selectedIndex > 4 ? 0 : selectedIndex,
-            onDestinationSelected: navigate,
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.dashboard_outlined),
-                label: 'خانه',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.inventory_2_outlined),
-                label: 'کالاها',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.point_of_sale_outlined),
-                label: 'صندوق',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.people_alt_outlined),
-                label: 'مشتری',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.menu),
-                label: 'بیشتر',
-              ),
-            ],
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: IndexedStack(
+              index: _currentIndex,
+              children: _pages,
+            ),
+            bottomNavigationBar: NavigationBar(
+              selectedIndex: _currentIndex,
+              onDestinationSelected: _navigate,
+              destinations: _destinations,
+            ),
           ),
         );
       },
@@ -162,13 +176,15 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-class PlaceholderPage extends StatelessWidget {
+class PlaceholderModuleScreen extends StatelessWidget {
   final String title;
+  final String description;
   final IconData icon;
 
-  const PlaceholderPage({
+  const PlaceholderModuleScreen({
     super.key,
     required this.title,
+    required this.description,
     required this.icon,
   });
 
@@ -177,21 +193,28 @@ class PlaceholderPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 72, color: const Color(0xFF167C52)),
-            const SizedBox(height: 18),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 72,
+                color: Theme.of(context).colorScheme.primary,
               ),
-            ),
-            const SizedBox(height: 8),
-            const Text('این بخش در مراحل بعدی تکمیل خواهد شد.'),
-          ],
+              const SizedBox(height: 16),
+              Text(
+                title,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                description,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
         ),
       ),
     );
