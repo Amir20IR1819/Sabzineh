@@ -9,7 +9,6 @@ class AppDatabase {
   AppDatabase._();
 
   static final AppDatabase instance = AppDatabase._();
-
   static const databaseVersion = 1;
   static const databaseFileName = 'sabzineh.db';
 
@@ -79,7 +78,7 @@ class AppDatabase {
 
     await db.execute('''
       CREATE TABLE price_history (
-        id INTEGER PRIMARY PRIMARY KEY AUTOINCREMENT,
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
         productId INTEGER NOT NULL,
         oldPrice INTEGER NOT NULL,
         newPrice INTEGER NOT NULL,
@@ -90,32 +89,13 @@ class AppDatabase {
       )
     ''');
 
-    await db.execute(
-      'CREATE INDEX idx_products_name ON products(name)',
-    );
+    await db.execute('CREATE INDEX idx_products_name ON products(name)');
+    await db.execute('CREATE INDEX idx_products_barcode ON products(barcode)');
+    await db.execute('CREATE INDEX idx_products_category ON products(category)');
 
-    await db.execute(
-      'CREATE INDEX idx_products_barcode ON products(barcode)',
-    );
-
-    await db.execute(
-      'CREATE INDEX idx_products_category ON products(category)',
-    );
-
-    await db.insert('settings', {
-      'key': 'store_name',
-      'value': 'سبزینه',
-    });
-
-    await db.insert('settings', {
-      'key': 'currency',
-      'value': 'تومان',
-    });
-
-    await db.insert('settings', {
-      'key': 'date_type',
-      'value': 'jalali',
-    });
+    await db.insert('settings', {'key': 'store_name', 'value': 'سبزینه'});
+    await db.insert('settings', {'key': 'currency', 'value': 'تومان'});
+    await db.insert('settings', {'key': 'date_type', 'value': 'jalali'});
   }
 
   Future<int> insertProduct(Map<String, Object?> values) async {
@@ -123,26 +103,14 @@ class AppDatabase {
     return db.insert('products', values);
   }
 
-  Future<int> updateProduct(
-    int id,
-    Map<String, Object?> values,
-  ) async {
+  Future<int> updateProduct(int id, Map<String, Object?> values) async {
     final db = await database;
-    return db.update(
-      'products',
-      values,
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return db.update('products', values, where: 'id = ?', whereArgs: [id]);
   }
 
   Future<int> deleteProduct(int id) async {
     final db = await database;
-    return db.delete(
-      'products',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return db.delete('products', where: 'id = ?', whereArgs: [id]);
   }
 
   Future<List<Map<String, Object?>>> getProducts({
@@ -172,9 +140,7 @@ class AppDatabase {
     );
   }
 
-  Future<Map<String, Object?>?> getProductByBarcode(
-    String barcode,
-  ) async {
+  Future<Map<String, Object?>?> getProductByBarcode(String barcode) async {
     final db = await database;
     final result = await db.query(
       'products',
@@ -182,15 +148,12 @@ class AppDatabase {
       whereArgs: [barcode.trim()],
       limit: 1,
     );
-
     return result.isEmpty ? null : result.first;
   }
 
   Future<int> getProductCount() async {
     final db = await database;
-    final result = await db.rawQuery(
-      'SELECT COUNT(*) AS total FROM products',
-    );
+    final result = await db.rawQuery('SELECT COUNT(*) AS total FROM products');
     return Sqflite.firstIntValue(result) ?? 0;
   }
 
@@ -198,10 +161,8 @@ class AppDatabase {
     final db = await database;
     final result = await db.rawQuery('''
       SELECT COALESCE(SUM(stock * purchasePrice), 0) AS total
-      FROM products
-      WHERE isActive = 1
+      FROM products WHERE isActive = 1
     ''');
-
     return (result.first['total'] as num?)?.toDouble() ?? 0;
   }
 
@@ -214,10 +175,7 @@ class AppDatabase {
     );
   }
 
-  Future<String> getSetting(
-    String key, {
-    String defaultValue = '',
-  }) async {
+  Future<String> getSetting(String key, {String defaultValue = ''}) async {
     final db = await database;
     final result = await db.query(
       'settings',
@@ -225,7 +183,6 @@ class AppDatabase {
       whereArgs: [key],
       limit: 1,
     );
-
     return result.isEmpty ? defaultValue : result.first['value'] as String;
   }
 
