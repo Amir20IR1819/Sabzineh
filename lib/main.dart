@@ -8,6 +8,8 @@ import 'screens/sales_history_screen.dart';
 import 'screens/reports_screen.dart';
 import 'screens/customers_screen.dart';
 import 'screens/debt_alerts_screen.dart';
+import 'screens/stock_alerts_screen.dart';
+import 'screens/expenses_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -67,10 +69,7 @@ class _MainShellState extends State<MainShell> {
     ProductsScreen(),
     CheckoutScreen(),
     SalesHistoryScreen(),
-    ReportsScreen(),
-    CustomersScreen(),
-    DebtAlertsScreen(),
-    const PlaceholderModuleScreen(),
+    MoreScreen(),
   ];
 
   final List<NavigationDestination> _destinations = const [
@@ -95,23 +94,8 @@ class _MainShellState extends State<MainShell> {
       label: 'فروش‌ها',
     ),
     NavigationDestination(
-      icon: Icon(Icons.analytics_outlined),
-      selectedIcon: Icon(Icons.analytics),
-      label: 'گزارش',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.people_outline),
-      selectedIcon: Icon(Icons.people),
-      label: 'مشتریان',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.warning_amber_outlined),
-      selectedIcon: Icon(Icons.warning_amber),
-      label: 'بدهی‌ها',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.more_horiz),
-      selectedIcon: Icon(Icons.more_horiz),
+      icon: Icon(Icons.menu),
+      selectedIcon: Icon(Icons.menu_open),
       label: 'بیشتر',
     ),
   ];
@@ -187,29 +171,171 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-class PlaceholderModuleScreen extends StatelessWidget {
-  const PlaceholderModuleScreen({super.key});
+// =============================================================
+// MORE / MANAGEMENT HUB
+// =============================================================
+
+class MoreScreen extends StatelessWidget {
+  const MoreScreen({super.key});
+
+  void _openPage(BuildContext context, Widget page) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => page),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return const Directionality(
+    const modules = <_MoreModule>[
+      _MoreModule(
+        title: 'گزارش‌های فروش',
+        description: 'بررسی فروش، پرداخت‌ها و عملکرد فروشگاه',
+        icon: Icons.analytics_outlined,
+        color: Color(0xFF1976D2),
+        pageType: 'reports',
+      ),
+      _MoreModule(
+        title: 'مدیریت مشتریان',
+        description: 'ثبت مشتری، اطلاعات تماس و حساب مشتریان',
+        icon: Icons.people_outline,
+        color: Color(0xFF00897B),
+        pageType: 'customers',
+      ),
+      _MoreModule(
+        title: 'هشدار بدهی',
+        description: 'بررسی بدهی‌ها و تاریخ سررسید مشتریان',
+        icon: Icons.warning_amber_outlined,
+        color: Color(0xFFE67E22),
+        pageType: 'debts',
+      ),
+      _MoreModule(
+        title: 'هشدار موجودی',
+        description: 'کالاهای ناموجود و رو به اتمام',
+        icon: Icons.inventory_outlined,
+        color: Color(0xFFC62828),
+        pageType: 'stock',
+      ),
+      _MoreModule(
+        title: 'مدیریت هزینه‌ها',
+        description: 'ثبت و ویرایش هزینه‌های فروشگاه',
+        icon: Icons.account_balance_wallet_outlined,
+        color: Color(0xFF7B1FA2),
+        pageType: 'expenses',
+      ),
+    ];
+
+    return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: AppBar(title: Text('امکانات بیشتر')),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.construction_outlined, size: 64),
-              SizedBox(height: 16),
-              Text(
-                'امکانات بعدی سبزینه در این بخش قرار می‌گیرند.',
-                textAlign: TextAlign.center,
+        appBar: AppBar(
+          title: const Text('امکانات بیشتر'),
+        ),
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 900
+                ? 3
+                : constraints.maxWidth >= 600
+                    ? 2
+                    : 1;
+
+            return GridView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: modules.length,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                childAspectRatio: constraints.maxWidth < 600 ? 2.1 : 1.55,
               ),
-            ],
-          ),
+              itemBuilder: (context, index) {
+                final module = modules[index];
+
+                return Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () {
+                      switch (module.pageType) {
+                        case 'reports':
+                          _openPage(context, const ReportsScreen());
+                          break;
+                        case 'customers':
+                          _openPage(context, const CustomersScreen());
+                          break;
+                        case 'debts':
+                          _openPage(context, const DebtAlertsScreen());
+                          break;
+                        case 'stock':
+                          _openPage(context, const StockAlertsScreen());
+                          break;
+                        case 'expenses':
+                          _openPage(context, const ExpensesScreen());
+                          break;
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 27,
+                            backgroundColor: module.color.withValues(alpha: 0.12),
+                            child: Icon(
+                              module.icon,
+                              color: module.color,
+                              size: 27,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  module.title,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  module.description,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.grey.shade700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.chevron_left),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            );
+          },
         ),
       ),
     );
   }
+}
+
+class _MoreModule {
+  final String title;
+  final String description;
+  final IconData icon;
+  final Color color;
+  final String pageType;
+
+  const _MoreModule({
+    required this.title,
+    required this.description,
+    required this.icon,
+    required this.color,
+    required this.pageType,
+  });
 }
