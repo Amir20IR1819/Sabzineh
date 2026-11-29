@@ -6,54 +6,31 @@ class Customer {
   final String address;
   final String notes;
   final bool isActive;
+  final int balance;
   final String createdAt;
   final String updatedAt;
-  final int balance;
 
-  const Customer({
+  Customer({
     this.id,
     required this.name,
     this.phone = '',
     this.address = '',
     this.notes = '',
     this.isActive = true,
+    this.balance = 0,
     required this.createdAt,
     required this.updatedAt,
-    this.balance = 0,
   });
-
-  Customer copyWith({
-    int? id,
-    String? name,
-    String? phone,
-    String? address,
-    String? notes,
-    bool? isActive,
-    String? createdAt,
-    String? updatedAt,
-    int? balance,
-  }) {
-    return Customer(
-      id: id ?? this.id,
-      name: name ?? this.name,
-      phone: phone ?? this.phone,
-      address: address ?? this.address,
-      notes: notes ?? this.notes,
-      isActive: isActive ?? this.isActive,
-      createdAt: createdAt ?? this.createdAt,
-      updatedAt: updatedAt ?? this.updatedAt,
-      balance: balance ?? this.balance,
-    );
-  }
 
   Map<String, dynamic> toMap() {
     return {
       'id': id,
       'name': name,
-      'phone': phone.trim().isEmpty ? null : phone.trim(),
+      'phone': phone,
       'address': address,
       'notes': notes,
       'isActive': isActive ? 1 : 0,
+      'balance': balance,
       'createdAt': createdAt,
       'updatedAt': updatedAt,
     };
@@ -62,14 +39,38 @@ class Customer {
   factory Customer.fromMap(Map<String, dynamic> map) {
     return Customer(
       id: map['id'] as int?,
-      name: map['name'] as String? ?? '',
-      phone: map['phone'] as String? ?? '',
-      address: map['address'] as String? ?? '',
-      notes: map['notes'] as String? ?? '',
-      isActive: (map['isActive'] as num?)?.toInt() == 1,
-      createdAt: map['createdAt'] as String? ?? '',
-      updatedAt: map['updatedAt'] as String? ?? '',
+      name: map['name']?.toString() ?? '',
+      phone: map['phone']?.toString() ?? '',
+      address: map['address']?.toString() ?? '',
+      notes: map['notes']?.toString() ?? '',
+      isActive: (map['isActive'] ?? 1) == 1,
       balance: (map['balance'] as num?)?.toInt() ?? 0,
+      createdAt: map['createdAt']?.toString() ?? '',
+      updatedAt: map['updatedAt']?.toString() ?? '',
+    );
+  }
+
+  Customer copyWith({
+    int? id,
+    String? name,
+    String? phone,
+    String? address,
+    String? notes,
+    bool? isActive,
+    int? balance,
+    String? createdAt,
+    String? updatedAt,
+  }) {
+    return Customer(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      phone: phone ?? this.phone,
+      address: address ?? this.address,
+      notes: notes ?? this.notes,
+      isActive: isActive ?? this.isActive,
+      balance: balance ?? this.balance,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 }
@@ -83,7 +84,7 @@ class CustomerTransaction {
   final String? dueDate;
   final String createdAt;
 
-  const CustomerTransaction({
+  CustomerTransaction({
     this.id,
     required this.customerId,
     required this.type,
@@ -112,11 +113,11 @@ class CustomerTransaction {
     return CustomerTransaction(
       id: map['id'] as int?,
       customerId: (map['customerId'] as num).toInt(),
-      type: map['type'] as String? ?? '',
+      type: map['type']?.toString() ?? 'debt',
       amount: (map['amount'] as num?)?.toInt() ?? 0,
-      description: map['description'] as String? ?? '',
-      dueDate: map['dueDate'] as String?,
-      createdAt: map['createdAt'] as String? ?? '',
+      description: map['description']?.toString() ?? '',
+      dueDate: map['dueDate']?.toString(),
+      createdAt: map['createdAt']?.toString() ?? '',
     );
   }
 }
