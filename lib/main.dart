@@ -7,8 +7,10 @@ import 'screens/checkout_screen.dart';
 import 'screens/sales_history_screen.dart';
 import 'screens/reports_screen.dart';
 import 'screens/customers_screen.dart';
+import 'screens/debt_alerts_screen.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const SabzinehApp());
 }
 
@@ -23,20 +25,26 @@ class SabzinehApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF168447),
+          seedColor: const Color(0xFF16834A),
           brightness: Brightness.light,
         ),
-        scaffoldBackgroundColor: const Color(0xFFF5F8F5),
+        scaffoldBackgroundColor: const Color(0xFFF5F7F4),
         appBarTheme: const AppBarTheme(
-          centerTitle: false,
-          backgroundColor: Color(0xFFF5F8F5),
+          centerTitle: true,
+          backgroundColor: Color(0xFF16834A),
+          foregroundColor: Colors.white,
         ),
-        cardTheme: const CardThemeData(
+        cardTheme: CardThemeData(
           elevation: 1,
-          margin: EdgeInsets.symmetric(vertical: 4),
+          margin: const EdgeInsets.all(6),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
         ),
-        inputDecorationTheme: const InputDecorationTheme(
-          border: OutlineInputBorder(),
+        inputDecorationTheme: InputDecorationTheme(
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       ),
       home: const MainShell(),
@@ -52,7 +60,7 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> {
-  int _currentIndex = 0;
+  int _selectedIndex = 0;
 
   final List<Widget> _pages = const [
     DashboardScreen(),
@@ -61,11 +69,8 @@ class _MainShellState extends State<MainShell> {
     SalesHistoryScreen(),
     ReportsScreen(),
     CustomersScreen(),
-    PlaceholderModuleScreen(
-      title: 'بیشتر',
-      description: 'تنظیمات، انبارها، تأمین‌کنندگان، کارمندان و سایر امکانات سبزینه در این بخش قرار می‌گیرند.',
-      icon: Icons.grid_view_rounded,
-    ),
+    DebtAlertsScreen(),
+    const PlaceholderModuleScreen(),
   ];
 
   final List<NavigationDestination> _destinations = const [
@@ -77,7 +82,7 @@ class _MainShellState extends State<MainShell> {
     NavigationDestination(
       icon: Icon(Icons.inventory_2_outlined),
       selectedIcon: Icon(Icons.inventory_2),
-      label: 'کالا',
+      label: 'کالاها',
     ),
     NavigationDestination(
       icon: Icon(Icons.point_of_sale_outlined),
@@ -87,17 +92,22 @@ class _MainShellState extends State<MainShell> {
     NavigationDestination(
       icon: Icon(Icons.receipt_long_outlined),
       selectedIcon: Icon(Icons.receipt_long),
-      label: 'فروش',
+      label: 'فروش‌ها',
     ),
     NavigationDestination(
-      icon: Icon(Icons.bar_chart_outlined),
-      selectedIcon: Icon(Icons.bar_chart),
+      icon: Icon(Icons.analytics_outlined),
+      selectedIcon: Icon(Icons.analytics),
       label: 'گزارش',
     ),
     NavigationDestination(
       icon: Icon(Icons.people_outline),
       selectedIcon: Icon(Icons.people),
-      label: 'مشتری',
+      label: 'مشتریان',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.warning_amber_outlined),
+      selectedIcon: Icon(Icons.warning_amber),
+      label: 'بدهی‌ها',
     ),
     NavigationDestination(
       icon: Icon(Icons.more_horiz),
@@ -106,90 +116,70 @@ class _MainShellState extends State<MainShell> {
     ),
   ];
 
-  void _navigate(int index) {
-    setState(() => _currentIndex = index);
-  }
-
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isDesktop = constraints.maxWidth >= 850;
+        final isDesktop = constraints.maxWidth >= 800;
 
         if (isDesktop) {
-          return Directionality(
-            textDirection: TextDirection.rtl,
-            child: Scaffold(
-              body: Row(
-                children: [
-                  NavigationRail(
-                    selectedIndex: _currentIndex,
-                    onDestinationSelected: _navigate,
-                    labelType: NavigationRailLabelType.all,
-                    backgroundColor: const Color(0xFFEAF3EC),
-                    destinations: const [
-                      NavigationRailDestination(
-                        icon: Icon(Icons.dashboard_outlined),
-                        selectedIcon: Icon(Icons.dashboard),
-                        label: Text('خانه'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.inventory_2_outlined),
-                        selectedIcon: Icon(Icons.inventory_2),
-                        label: Text('کالاها'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.point_of_sale_outlined),
-                        selectedIcon: Icon(Icons.point_of_sale),
-                        label: Text('صندوق'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.receipt_long_outlined),
-                        selectedIcon: Icon(Icons.receipt_long),
-                        label: Text('فروش‌ها'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.bar_chart_outlined),
-                        selectedIcon: Icon(Icons.bar_chart),
-                        label: Text('گزارش'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.people_outline),
-                        selectedIcon: Icon(Icons.people),
-                        label: Text('مشتریان'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.more_horiz),
-                        selectedIcon: Icon(Icons.more_horiz),
-                        label: Text('بیشتر'),
-                      ),
-                    ],
-                  ),
-                  const VerticalDivider(width: 1),
-                  Expanded(
-                    child: IndexedStack(
-                      index: _currentIndex,
-                      children: _pages,
+          return Scaffold(
+            body: Row(
+              children: [
+                NavigationRail(
+                  extended: constraints.maxWidth >= 1100,
+                  selectedIndex: _selectedIndex,
+                  onDestinationSelected: (index) {
+                    setState(() => _selectedIndex = index);
+                  },
+                  destinations: _destinations.map((destination) {
+                    return NavigationRailDestination(
+                      icon: destination.icon,
+                      selectedIcon: destination.selectedIcon,
+                      label: Text(destination.label),
+                    );
+                  }).toList(),
+                  leading: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Column(
+                      children: [
+                        Icon(
+                          Icons.eco,
+                          size: 36,
+                          color: Color(0xFF16834A),
+                        ),
+                        SizedBox(height: 8),
+                        Text(
+                          'سبزینه',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(
+                  child: IndexedStack(
+                    index: _selectedIndex,
+                    children: _pages,
+                  ),
+                ),
+              ],
             ),
           );
         }
 
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: Scaffold(
-            body: IndexedStack(
-              index: _currentIndex,
-              children: _pages,
-            ),
-            bottomNavigationBar: NavigationBar(
-              selectedIndex: _currentIndex,
-              onDestinationSelected: _navigate,
-              destinations: _destinations,
-            ),
+        return Scaffold(
+          body: IndexedStack(
+            index: _selectedIndex,
+            children: _pages,
+          ),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _selectedIndex,
+            onDestinationSelected: (index) {
+              setState(() => _selectedIndex = index);
+            },
+            destinations: _destinations,
           ),
         );
       },
@@ -198,39 +188,24 @@ class _MainShellState extends State<MainShell> {
 }
 
 class PlaceholderModuleScreen extends StatelessWidget {
-  final String title;
-  final String description;
-  final IconData icon;
-
-  const PlaceholderModuleScreen({
-    super.key,
-    required this.title,
-    required this.description,
-    required this.icon,
-  });
+  const PlaceholderModuleScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
+    return const Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: Text('امکانات بیشتر')),
+        body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                icon,
-                size: 72,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              const SizedBox(height: 16),
+              Icon(Icons.construction_outlined, size: 64),
+              SizedBox(height: 16),
               Text(
-                title,
-                style: Theme.of(context).textTheme.headlineSmall,
+                'امکانات بعدی سبزینه در این بخش قرار می‌گیرند.',
+                textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 8),
-              Text(description, textAlign: TextAlign.center),
             ],
           ),
         ),
