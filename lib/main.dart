@@ -6,6 +6,7 @@ import 'screens/products_screen.dart';
 import 'screens/checkout_screen.dart';
 import 'screens/sales_history_screen.dart';
 import 'screens/reports_screen.dart';
+import 'screens/customers_screen.dart';
 
 void main() {
   runApp(const SabzinehApp());
@@ -59,14 +60,10 @@ class _MainShellState extends State<MainShell> {
     CheckoutScreen(),
     SalesHistoryScreen(),
     ReportsScreen(),
-    PlaceholderModuleScreen(
-      title: 'مشتریان',
-      description: 'مدیریت مشتریان، حساب‌ها و بدهی‌ها در مراحل بعدی فعال می‌شود.',
-      icon: Icons.people_alt_outlined,
-    ),
+    CustomersScreen(),
     PlaceholderModuleScreen(
       title: 'بیشتر',
-      description: 'تنظیمات، انبارها، تأمین‌کنندگان و سایر امکانات سبزینه در این بخش قرار می‌گیرند.',
+      description: 'تنظیمات، انبارها، تأمین‌کنندگان، کارمندان و سایر امکانات سبزینه در این بخش قرار می‌گیرند.',
       icon: Icons.grid_view_rounded,
     ),
   ];
@@ -233,10 +230,7 @@ class PlaceholderModuleScreen extends StatelessWidget {
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: 8),
-              Text(
-                description,
-                textAlign: TextAlign.center,
-              ),
+              Text(description, textAlign: TextAlign.center),
             ],
           ),
         ),
