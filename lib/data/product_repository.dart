@@ -1,79 +1,109 @@
 
-import 'package:sabzineh/data/database.dart';
-import 'package:sabzineh/models/product.dart';
+import '../models/product.dart';
+import 'database.dart';
 
 class ProductRepository {
-  final AppDatabase _database = AppDatabase.instance;
+  final AppDatabase _db = AppDatabase.instance;
 
   Future<List<Product>> getAll({
     String search = '',
-    String category = 'همه',
+    String? category,
   }) async {
-    final rows = await _database.getProducts(
+    final rows = await _db.getProducts(
       search: search,
       category: category,
     );
-    return rows.map(Product.fromMap).toList();
+
+    return rows.map((row) => Product.fromMap(row)).toList();
   }
 
-  Future<int> count() => _database.getProductCount();
+  Future<int> count() {
+    return _db.getProductCount();
+  }
 
-  Future<double> stockValue() => _database.getStockValue();
+  Future<int> stockValue() {
+    return _db.getStockValue();
+  }
 
   Future<List<Product>> lowStock() async {
-    final rows = await _database.getLowStockProducts();
-    return rows.map(Product.fromMap).toList();
+    final rows = await _db.getLowStockProducts();
+    return rows.map((row) => Product.fromMap(row)).toList();
   }
 
   Future<Product?> findByBarcode(String barcode) async {
-    final row = await _database.getProductByBarcode(barcode);
+    final normalized = barcode.trim();
+    if (normalized.isEmpty) return null;
+
+    final row = await _db.getProductByBarcode(normalized);
     if (row == null) return null;
+
     return Product.fromMap(row);
   }
 
   Future<int> add(Product product) async {
-    final barcode = product.barcode.trim();
+    final barcode = product.barcode?.trim();
 
-    if (barcode.isNotEmpty) {
+    if (barcode != null && barcode.isNotEmpty) {
       final existing = await findByBarcode(barcode);
       if (existing != null) {
-        throw Exception('این بارکد قبلاً ثبت شده است.');
+        throw Exception('این بارکد قبلاً برای کالای دیگری ثبت شده است.');
       }
     }
 
-    final now = DateTime.now();
-    final prepared = product.copyWith(
+    final now = DateTime.now().toIso8601String();
+
+    final newProduct = product.copyWith(
       createdAt: now,
       updatedAt: now,
     );
 
-    return _database.insertProduct(prepared.toMap());
+    return _db.insertProduct(newProduct.toMap());
   }
 
-  Future<void> update(Product product) async {
+  Future<int> update(Product product) async {
     if (product.id == null) {
-      throw Exception('شناسه کالا معتبر نیست.');
+      throw Exception('شناسه کالا برای ویرایش مشخص نیست.');
     }
 
-    final barcode = product.barcode.trim();
+    final barcode = product.barcode?.trim();
 
-    if (barcode.isNotEmpty) {
+    if (barcode != null && barcode.isNotEmpty) {
       final existing = await findByBarcode(barcode);
       if (existing != null && existing.id != product.id) {
-        throw Exception('این بارکد برای کالای دیگری ثبت شده است.');
+        throw Exception('این بارکد قبلاً برای کالای دیگری ثبت شده است.');
       }
     }
 
-    final now = DateTime.now();
-    final updated = product.copyWith(updatedAt: now);
+    final oldProduct = await _db.getProductById(product.id!);
+    if (oldProduct == null) {
+      throw Exception('کالا در دیتابیس پیدا نشد.');
+    }
 
-    await _database.updateProduct(
-      product.id!,
-      updated.toMap()..remove('id')..remove('createdAt'),
+    final updated = product.copyWith(
+      createdAt: oldProduct['createdAt'] as String?,
+      updatedAt: DateTime.now().toIso8601String(),
     );
+
+    final data = updated.toMap()
+      ..remove('id')
+      ..remove('createdAt');
+
+    return _db.updateProduct(product.id!, data);
   }
 
-  Future<void> delete(int id) async {
-    await _database.deleteProduct(id);
+  Future<int> delete(int id) {
+    return _db.deleteProduct(id);
+  }
+
+  Future<List<Map<String, dynamic>>> getPriceHistory(int productId) {
+    return _db.getPriceHistory(productId);
+  }
+
+  Future<String?> getSetting(String key) {
+    return _db.getSetting(key);
+  }
+
+  Future<void> setSetting(String key, String value) {
+    return _db.setSetting(key, value);
   }
 }
