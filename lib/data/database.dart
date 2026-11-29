@@ -15,7 +15,8 @@ class AppDatabase {
   Future<Database> get database async {
     if (_database != null) return _database!;
 
-    if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+    if (!kIsWeb &&
+        (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
     }
@@ -24,24 +25,33 @@ class AppDatabase {
 
     _database = await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: (db, version) async {
         await _createBaseTables(db);
         await _createCustomerTables(db);
+        await _createExpenseTable(db);
         await _createDefaultSettings(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await _createCustomerTables(db);
         }
+
+        if (oldVersion < 3) {
+          await _createExpenseTable(db);
+        }
       },
     );
 
     return _database!;
   }
+
+  // =========================================================
+  // DATABASE TABLES
+  // =========================================================
 
   Future<void> _createBaseTables(Database db) async {
     await db.execute('''
@@ -116,7 +126,9 @@ class AppDatabase {
     await db.execute('CREATE INDEX idx_products_name ON products(name)');
     await db.execute('CREATE INDEX idx_products_barcode ON products(barcode)');
     await db.execute('CREATE INDEX idx_products_category ON products(category)');
-    await db.execute('CREATE INDEX idx_price_history_product ON price_history(productId)');
+    await db.execute(
+      'CREATE INDEX idx_price_history_product ON price_history(productId)',
+    );
     await db.execute('CREATE INDEX idx_sales_date ON sales(createdAt)');
     await db.execute('CREATE INDEX idx_sale_items_sale ON sale_items(saleId)');
   }
@@ -157,12 +169,38 @@ class AppDatabase {
     );
 
     await db.execute(
-      'CREATE INDEX IF NOT EXISTS idx_customer_transactions_customer ON customer_transactions(customerId)',
+      'CREATE INDEX IF NOT EXISTS idx_customer_transactions_customer '
+      'ON customer_transactions(customerId)',
     );
 
     await db.execute(
-      'CREATE INDEX IF NOT EXISTS idx_customer_transactions_date ON customer_transactions(createdAt)',
+      'CREATE INDEX IF NOT EXISTS idx_customer_transactions_date '
+      'ON customer_transactions(createdAt)',
     );
+  }
+
+  Future<void> _createExpenseTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'سایر',
+        amount INTEGER NOT NULL,
+        expenseDate TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        createdAt TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_expenses_date
+      ON expenses(expenseDate)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_expenses_category
+      ON expenses(category)
+    ''');
   }
 
   Future<void> _createDefaultSettings(Database db) async {
@@ -182,7 +220,9 @@ class AppDatabase {
     }
   }
 
+  // =========================================================
   // PRODUCTS
+  // =========================================================
 
   Future<int> insertProduct(Map<String, dynamic> data) async {
     final db = await database;
@@ -214,6 +254,7 @@ class AppDatabase {
         });
       }
     }
+
     return result;
   }
 
@@ -231,7 +272,9 @@ class AppDatabase {
     final conditions = <String>[];
     final args = <dynamic>[];
 
-    if (activeOnly) conditions.add('isActive = 1');
+    if (activeOnly) {
+      conditions.add('isActive = 1');
+    }
 
     if (search.trim().isNotEmpty) {
       conditions.add('(name LIKE ? OR barcode LIKE ?)');
@@ -282,11 +325,18 @@ class AppDatabase {
     return Sqflite.firstIntValue(rows) ?? 0;
   }
 
+  /// ارزش موجودی بر اساس قیمت خرید کالاها
   Future<int> getStockValue() async {
     final db = await database;
-    final rows = await db.rawQuery(
-      'SELECT COALESCE(SUM(price * stock), 0) AS total FROM products WHERE isActive = 1',
-    );
+    final rows = await db.rawQuery('''
+      SELECT CAST(
+        ROUND(COALESCE(SUM(purchasePrice * stock), 0))
+        AS INTEGER
+      ) AS total
+      FROM products
+      WHERE isActive = 1
+    ''');
+
     return Sqflite.firstIntValue(rows) ?? 0;
   }
 
@@ -299,7 +349,9 @@ class AppDatabase {
     );
   }
 
+  // =========================================================
   // PRICE HISTORY
+  // =========================================================
 
   Future<List<Map<String, dynamic>>> getPriceHistory(int productId) async {
     final db = await database;
@@ -311,7 +363,9 @@ class AppDatabase {
     );
   }
 
+  // =========================================================
   // SETTINGS
+  // =========================================================
 
   Future<String?> getSetting(String key) async {
     final db = await database;
@@ -337,12 +391,13 @@ class AppDatabase {
     final db = await database;
     final rows = await db.query('settings');
     return {
-      for (final row in rows)
-        row['key'] as String: row['value'] as String,
+      for (final row in rows) row['key'] as String: row['value'] as String,
     };
   }
 
+  // =========================================================
   // SALES
+  // =========================================================
 
   Future<int> insertSale(
     Map<String, dynamic> sale,
@@ -357,6 +412,7 @@ class AppDatabase {
         final itemData = Map<String, dynamic>.from(item);
         itemData['saleId'] = saleId;
         itemData.remove('id');
+
         await txn.insert('sale_items', itemData);
 
         final productId = item['productId'];
@@ -369,6 +425,7 @@ class AppDatabase {
           );
         }
       }
+
       return saleId;
     });
   }
@@ -378,6 +435,7 @@ class AppDatabase {
     int limit = 500,
   }) async {
     final db = await database;
+
     if (search.trim().isEmpty) {
       return db.query('sales', orderBy: 'createdAt DESC', limit: limit);
     }
@@ -415,24 +473,30 @@ class AppDatabase {
   Future<int> getSalesTotalToday() async {
     final db = await database;
     final today = DateTime.now().toIso8601String().substring(0, 10);
+
     final rows = await db.rawQuery(
       'SELECT COALESCE(SUM(total), 0) AS total FROM sales WHERE createdAt LIKE ?',
       ['$today%'],
     );
+
     return Sqflite.firstIntValue(rows) ?? 0;
   }
 
   Future<int> getSalesCountToday() async {
     final db = await database;
     final today = DateTime.now().toIso8601String().substring(0, 10);
+
     final rows = await db.rawQuery(
       'SELECT COUNT(*) AS total FROM sales WHERE createdAt LIKE ?',
       ['$today%'],
     );
+
     return Sqflite.firstIntValue(rows) ?? 0;
   }
 
+  // =========================================================
   // CUSTOMERS
+  // =========================================================
 
   Future<int> insertCustomer(Map<String, dynamic> data) async {
     final db = await database;
@@ -489,7 +553,9 @@ class AppDatabase {
     return rows.isEmpty ? null : rows.first;
   }
 
-  Future<List<Map<String, dynamic>>> getCustomerTransactions(int customerId) async {
+  Future<List<Map<String, dynamic>>> getCustomerTransactions(
+    int customerId,
+  ) async {
     final db = await database;
     return db.query(
       'customer_transactions',
@@ -508,9 +574,13 @@ class AppDatabase {
     final db = await database;
     final rows = await db.rawQuery('''
       SELECT COALESCE(
-        SUM(CASE WHEN type = 'debt' THEN amount
-                 WHEN type = 'payment' THEN -amount
-                 ELSE 0 END), 0
+        SUM(
+          CASE
+            WHEN type = 'debt' THEN amount
+            WHEN type = 'payment' THEN -amount
+            ELSE 0
+          END
+        ), 0
       ) AS balance
       FROM customer_transactions
       WHERE customerId = ?
@@ -524,9 +594,11 @@ class AppDatabase {
     return db.rawQuery('''
       SELECT c.*,
         COALESCE(SUM(
-          CASE WHEN t.type = 'debt' THEN t.amount
-               WHEN t.type = 'payment' THEN -t.amount
-               ELSE 0 END
+          CASE
+            WHEN t.type = 'debt' THEN t.amount
+            WHEN t.type = 'payment' THEN -t.amount
+            ELSE 0
+          END
         ), 0) AS balance
       FROM customers c
       LEFT JOIN customer_transactions t ON t.customerId = c.id
@@ -536,7 +608,133 @@ class AppDatabase {
     ''');
   }
 
-  // DATABASE UTILS
+  // =========================================================
+  // EXPENSES
+  // =========================================================
+
+  Future<int> insertExpense(Map<String, dynamic> data) async {
+    final db = await database;
+    return db.insert('expenses', data);
+  }
+
+  Future<int> updateExpense(int id, Map<String, dynamic> data) async {
+    final db = await database;
+    return db.update(
+      'expenses',
+      data,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> deleteExpense(int id) async {
+    final db = await database;
+    return db.delete(
+      'expenses',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getExpenses({
+    String search = '',
+    String? category,
+    String? fromDate,
+    String? toDate,
+    int limit = 1000,
+  }) async {
+    final db = await database;
+    final conditions = <String>[];
+    final args = <dynamic>[];
+
+    if (search.trim().isNotEmpty) {
+      conditions.add('(title LIKE ? OR description LIKE ?)');
+      args.add('%${search.trim()}%');
+      args.add('%${search.trim()}%');
+    }
+
+    if (category != null && category.trim().isNotEmpty) {
+      conditions.add('category = ?');
+      args.add(category);
+    }
+
+    if (fromDate != null && fromDate.isNotEmpty) {
+      conditions.add('expenseDate >= ?');
+      args.add(fromDate);
+    }
+
+    if (toDate != null && toDate.isNotEmpty) {
+      conditions.add('expenseDate <= ?');
+      args.add(toDate);
+    }
+
+    return db.query(
+      'expenses',
+      where: conditions.isEmpty ? null : conditions.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+      orderBy: 'expenseDate DESC, id DESC',
+      limit: limit,
+    );
+  }
+
+  Future<int> getExpensesTotalToday() async {
+    final db = await database;
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+
+    final result = await db.rawQuery(
+      'SELECT COALESCE(SUM(amount), 0) AS total FROM expenses WHERE expenseDate LIKE ?',
+      ['$today%'],
+    );
+
+    return Sqflite.firstIntValue(result) ?? 0;
+  }
+
+  Future<int> getExpensesTotalThisMonth() async {
+    final db = await database;
+    final now = DateTime.now();
+    final month = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+
+    final result = await db.rawQuery(
+      'SELECT COALESCE(SUM(amount), 0) AS total FROM expenses WHERE expenseDate LIKE ?',
+      ['$month%'],
+    );
+
+    return Sqflite.firstIntValue(result) ?? 0;
+  }
+
+  Future<int> getExpensesTotal({
+    String? fromDate,
+    String? toDate,
+  }) async {
+    final db = await database;
+    final conditions = <String>[];
+    final args = <dynamic>[];
+
+    if (fromDate != null && fromDate.isNotEmpty) {
+      conditions.add('expenseDate >= ?');
+      args.add(fromDate);
+    }
+
+    if (toDate != null && toDate.isNotEmpty) {
+      conditions.add('expenseDate <= ?');
+      args.add(toDate);
+    }
+
+    final result = await db.rawQuery(
+      '''
+      SELECT COALESCE(SUM(amount), 0) AS total
+      FROM expenses
+      ${conditions.isEmpty ? '' : 'WHERE ${conditions.join(' AND ')}'}
+      ''',
+      args,
+    );
+
+    return Sqflite.firstIntValue(result) ?? 0;
+  }
+
+  // =========================================================
+  // DATABASE UTILITIES
+  // =========================================================
 
   Future<void> close() async {
     if (_database != null) {
