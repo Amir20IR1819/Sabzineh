@@ -5,6 +5,7 @@ import 'screens/dashboard_screen.dart';
 import 'screens/products_screen.dart';
 import 'screens/checkout_screen.dart';
 import 'screens/sales_history_screen.dart';
+import 'screens/reports_screen.dart';
 
 void main() {
   runApp(const SabzinehApp());
@@ -57,6 +58,7 @@ class _MainShellState extends State<MainShell> {
     ProductsScreen(),
     CheckoutScreen(),
     SalesHistoryScreen(),
+    ReportsScreen(),
     PlaceholderModuleScreen(
       title: 'مشتریان',
       description: 'مدیریت مشتریان، حساب‌ها و بدهی‌ها در مراحل بعدی فعال می‌شود.',
@@ -64,7 +66,7 @@ class _MainShellState extends State<MainShell> {
     ),
     PlaceholderModuleScreen(
       title: 'بیشتر',
-      description: 'تنظیمات، گزارش‌ها، انبارها و سایر امکانات سبزینه در این بخش قرار می‌گیرند.',
+      description: 'تنظیمات، انبارها، تأمین‌کنندگان و سایر امکانات سبزینه در این بخش قرار می‌گیرند.',
       icon: Icons.grid_view_rounded,
     ),
   ];
@@ -78,7 +80,7 @@ class _MainShellState extends State<MainShell> {
     NavigationDestination(
       icon: Icon(Icons.inventory_2_outlined),
       selectedIcon: Icon(Icons.inventory_2),
-      label: 'کالاها',
+      label: 'کالا',
     ),
     NavigationDestination(
       icon: Icon(Icons.point_of_sale_outlined),
@@ -88,12 +90,17 @@ class _MainShellState extends State<MainShell> {
     NavigationDestination(
       icon: Icon(Icons.receipt_long_outlined),
       selectedIcon: Icon(Icons.receipt_long),
-      label: 'فروش‌ها',
+      label: 'فروش',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.bar_chart_outlined),
+      selectedIcon: Icon(Icons.bar_chart),
+      label: 'گزارش',
     ),
     NavigationDestination(
       icon: Icon(Icons.people_outline),
       selectedIcon: Icon(Icons.people),
-      label: 'مشتریان',
+      label: 'مشتری',
     ),
     NavigationDestination(
       icon: Icon(Icons.more_horiz),
@@ -143,6 +150,11 @@ class _MainShellState extends State<MainShell> {
                         icon: Icon(Icons.receipt_long_outlined),
                         selectedIcon: Icon(Icons.receipt_long),
                         label: Text('فروش‌ها'),
+                      ),
+                      NavigationRailDestination(
+                        icon: Icon(Icons.bar_chart_outlined),
+                        selectedIcon: Icon(Icons.bar_chart),
+                        label: Text('گزارش'),
                       ),
                       NavigationRailDestination(
                         icon: Icon(Icons.people_outline),
