@@ -4,15 +4,20 @@ name: Sabzineh Build
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
+
   android:
     name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Install Flutter
@@ -20,7 +25,10 @@ jobs:
         with:
           channel: stable
 
-      - name: Get dependencies
+      - name: Generate Android files
+        run: flutter create --platforms=android --project-name sabzineh .
+
+      - name: Get packages
         run: flutter pub get
 
       - name: Analyze
@@ -29,18 +37,18 @@ jobs:
       - name: Build APK
         run: flutter build apk --release
 
-      - name: Upload APK
+      - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: Sabzineh-Android
+          name: Sabzineh-Android-APK
           path: build/app/outputs/flutter-apk/app-release.apk
 
   windows:
-    name: Build Windows
+    name: Build Windows Application
     runs-on: windows-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Install Flutter
@@ -48,7 +56,10 @@ jobs:
         with:
           channel: stable
 
-      - name: Get dependencies
+      - name: Generate Windows files
+        run: flutter create --platforms=windows --project-name sabzineh .
+
+      - name: Get packages
         run: flutter pub get
 
       - name: Analyze
@@ -57,14 +68,10 @@ jobs:
       - name: Build Windows
         run: flutter build windows --release
 
-      - name: Package Windows
-        shell: pwsh
-        run: |
-          Compress-Archive `
-            -Path build/windows/x64/runner/Release/* `
-            -DestinationPath Sabzineh-Windows.zip
+      - name: Package Windows files
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath Sabzineh-Windows.zip
 
-      - name: Upload Windows
+      - name: Upload Windows ZIP
         uses: actions/upload-artifact@v4
         with:
           name: Sabzineh-Windows
