@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/products_screen.dart';
 import 'screens/checkout_screen.dart';
+import 'screens/sales_history_screen.dart';
 
 void main() {
   runApp(const SabzinehApp());
@@ -55,6 +56,7 @@ class _MainShellState extends State<MainShell> {
     DashboardScreen(),
     ProductsScreen(),
     CheckoutScreen(),
+    SalesHistoryScreen(),
     PlaceholderModuleScreen(
       title: 'مشتریان',
       description: 'مدیریت مشتریان، حساب‌ها و بدهی‌ها در مراحل بعدی فعال می‌شود.',
@@ -84,13 +86,18 @@ class _MainShellState extends State<MainShell> {
       label: 'صندوق',
     ),
     NavigationDestination(
+      icon: Icon(Icons.receipt_long_outlined),
+      selectedIcon: Icon(Icons.receipt_long),
+      label: 'فروش‌ها',
+    ),
+    NavigationDestination(
       icon: Icon(Icons.people_outline),
       selectedIcon: Icon(Icons.people),
       label: 'مشتریان',
     ),
     NavigationDestination(
       icon: Icon(Icons.more_horiz),
-      selectedIcon: Icon(Icons.more),
+      selectedIcon: Icon(Icons.more_horiz),
       label: 'بیشتر',
     ),
   ];
@@ -133,13 +140,18 @@ class _MainShellState extends State<MainShell> {
                         label: Text('صندوق'),
                       ),
                       NavigationRailDestination(
+                        icon: Icon(Icons.receipt_long_outlined),
+                        selectedIcon: Icon(Icons.receipt_long),
+                        label: Text('فروش‌ها'),
+                      ),
+                      NavigationRailDestination(
                         icon: Icon(Icons.people_outline),
                         selectedIcon: Icon(Icons.people),
                         label: Text('مشتریان'),
                       ),
                       NavigationRailDestination(
                         icon: Icon(Icons.more_horiz),
-                        selectedIcon: Icon(Icons.more),
+                        selectedIcon: Icon(Icons.more_horiz),
                         label: Text('بیشتر'),
                       ),
                     ],
