@@ -20,24 +20,30 @@ class AppDatabase {
       databaseFactory = databaseFactoryFfi;
     }
 
-    final dbPath = await getDatabasesPath();
-    final fullPath = join(dbPath, 'sabzineh.db');
+    final path = join(await getDatabasesPath(), 'sabzineh.db');
 
     _database = await openDatabase(
-      fullPath,
-      version: 1,
+      path,
+      version: 2,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: (db, version) async {
-        await _createTables(db);
+        await _createBaseTables(db);
+        await _createCustomerTables(db);
+        await _createDefaultSettings(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await _createCustomerTables(db);
+        }
       },
     );
 
     return _database!;
   }
 
-  Future<void> _createTables(Database db) async {
+  Future<void> _createBaseTables(Database db) async {
     await db.execute('''
       CREATE TABLE products (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -107,57 +113,85 @@ class AppDatabase {
       )
     ''');
 
-    await db.execute(
-      'CREATE INDEX idx_products_name ON products(name)',
-    );
-    await db.execute(
-      'CREATE INDEX idx_products_barcode ON products(barcode)',
-    );
-    await db.execute(
-      'CREATE INDEX idx_products_category ON products(category)',
-    );
-    await db.execute(
-      'CREATE INDEX idx_price_history_product ON price_history(productId)',
-    );
-    await db.execute(
-      'CREATE INDEX idx_sales_date ON sales(createdAt)',
-    );
-    await db.execute(
-      'CREATE INDEX idx_sale_items_sale ON sale_items(saleId)',
-    );
-
-    await db.insert('settings', {
-      'key': 'store_name',
-      'value': 'سبزینه',
-    });
-    await db.insert('settings', {
-      'key': 'currency',
-      'value': 'تومان',
-    });
-    await db.insert('settings', {
-      'key': 'owner_name',
-      'value': '',
-    });
-    await db.insert('settings', {
-      'key': 'backup_enabled',
-      'value': '1',
-    });
+    await db.execute('CREATE INDEX idx_products_name ON products(name)');
+    await db.execute('CREATE INDEX idx_products_barcode ON products(barcode)');
+    await db.execute('CREATE INDEX idx_products_category ON products(category)');
+    await db.execute('CREATE INDEX idx_price_history_product ON price_history(productId)');
+    await db.execute('CREATE INDEX idx_sales_date ON sales(createdAt)');
+    await db.execute('CREATE INDEX idx_sale_items_sale ON sale_items(saleId)');
   }
 
-  // ---------------- PRODUCTS ----------------
+  Future<void> _createCustomerTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS customers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        phone TEXT,
+        address TEXT,
+        notes TEXT,
+        isActive INTEGER NOT NULL DEFAULT 1,
+        createdAt TEXT NOT NULL,
+        updatedAt TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS customer_transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        customerId INTEGER NOT NULL,
+        type TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        dueDate TEXT,
+        createdAt TEXT NOT NULL,
+        FOREIGN KEY(customerId) REFERENCES customers(id) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_customers_name ON customers(name)',
+    );
+
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone)',
+    );
+
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_customer_transactions_customer ON customer_transactions(customerId)',
+    );
+
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_customer_transactions_date ON customer_transactions(createdAt)',
+    );
+  }
+
+  Future<void> _createDefaultSettings(Database db) async {
+    final defaults = <String, String>{
+      'store_name': 'سبزینه',
+      'currency': 'تومان',
+      'owner_name': '',
+      'backup_enabled': '1',
+    };
+
+    for (final entry in defaults.entries) {
+      await db.insert(
+        'settings',
+        {'key': entry.key, 'value': entry.value},
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+  }
+
+  // PRODUCTS
 
   Future<int> insertProduct(Map<String, dynamic> data) async {
     final db = await database;
-    return db.insert(
-      'products',
-      data,
-      conflictAlgorithm: ConflictAlgorithm.abort,
-    );
+    return db.insert('products', data);
   }
 
   Future<int> updateProduct(int id, Map<String, dynamic> data) async {
     final db = await database;
-    final oldProduct = await getProductById(id);
+    final old = await getProductById(id);
 
     final result = await db.update(
       'products',
@@ -166,8 +200,8 @@ class AppDatabase {
       whereArgs: [id],
     );
 
-    if (result > 0 && oldProduct != null) {
-      final oldPrice = (oldProduct['price'] as num?)?.toInt() ?? 0;
+    if (result > 0 && old != null) {
+      final oldPrice = (old['price'] as num?)?.toInt() ?? 0;
       final newPrice = (data['price'] as num?)?.toInt() ?? oldPrice;
 
       if (oldPrice != newPrice) {
@@ -180,7 +214,6 @@ class AppDatabase {
         });
       }
     }
-
     return result;
   }
 
@@ -266,7 +299,7 @@ class AppDatabase {
     );
   }
 
-  // ---------------- PRICE HISTORY ----------------
+  // PRICE HISTORY
 
   Future<List<Map<String, dynamic>>> getPriceHistory(int productId) async {
     final db = await database;
@@ -278,7 +311,7 @@ class AppDatabase {
     );
   }
 
-  // ---------------- SETTINGS ----------------
+  // SETTINGS
 
   Future<String?> getSetting(String key) async {
     final db = await database;
@@ -303,19 +336,14 @@ class AppDatabase {
   Future<Map<String, String>> getAllSettings() async {
     final db = await database;
     final rows = await db.query('settings');
-    final result = <String, String>{};
-
-    for (final row in rows) {
-      result[row['key'] as String] = row['value'] as String;
-    }
-
-    return result;
+    return {
+      for (final row in rows)
+        row['key'] as String: row['value'] as String,
+    };
   }
 
-  // ---------------- SALES ----------------
+  // SALES
 
-  /// Saves invoice and its items atomically.
-  /// Stock is reduced only for linked products.
   Future<int> insertSale(
     Map<String, dynamic> sale,
     List<Map<String, dynamic>> items,
@@ -329,7 +357,6 @@ class AppDatabase {
         final itemData = Map<String, dynamic>.from(item);
         itemData['saleId'] = saleId;
         itemData.remove('id');
-
         await txn.insert('sale_items', itemData);
 
         final productId = item['productId'];
@@ -342,7 +369,6 @@ class AppDatabase {
           );
         }
       }
-
       return saleId;
     });
   }
@@ -352,13 +378,8 @@ class AppDatabase {
     int limit = 500,
   }) async {
     final db = await database;
-
     if (search.trim().isEmpty) {
-      return db.query(
-        'sales',
-        orderBy: 'createdAt DESC',
-        limit: limit,
-      );
+      return db.query('sales', orderBy: 'createdAt DESC', limit: limit);
     }
 
     return db.query(
@@ -370,12 +391,12 @@ class AppDatabase {
     );
   }
 
-  Future<Map<String, dynamic>?> getSaleById(int saleId) async {
+  Future<Map<String, dynamic>?> getSaleById(int id) async {
     final db = await database;
     final rows = await db.query(
       'sales',
       where: 'id = ?',
-      whereArgs: [saleId],
+      whereArgs: [id],
       limit: 1,
     );
     return rows.isEmpty ? null : rows.first;
@@ -394,28 +415,128 @@ class AppDatabase {
   Future<int> getSalesTotalToday() async {
     final db = await database;
     final today = DateTime.now().toIso8601String().substring(0, 10);
-
     final rows = await db.rawQuery(
       'SELECT COALESCE(SUM(total), 0) AS total FROM sales WHERE createdAt LIKE ?',
       ['$today%'],
     );
-
     return Sqflite.firstIntValue(rows) ?? 0;
   }
 
   Future<int> getSalesCountToday() async {
     final db = await database;
     final today = DateTime.now().toIso8601String().substring(0, 10);
-
     final rows = await db.rawQuery(
       'SELECT COUNT(*) AS total FROM sales WHERE createdAt LIKE ?',
       ['$today%'],
     );
+    return Sqflite.firstIntValue(rows) ?? 0;
+  }
+
+  // CUSTOMERS
+
+  Future<int> insertCustomer(Map<String, dynamic> data) async {
+    final db = await database;
+    return db.insert('customers', data);
+  }
+
+  Future<int> updateCustomer(int id, Map<String, dynamic> data) async {
+    final db = await database;
+    return db.update(
+      'customers',
+      data,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> deleteCustomer(int id) async {
+    final db = await database;
+    return db.update(
+      'customers',
+      {'isActive': 0, 'updatedAt': DateTime.now().toIso8601String()},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getCustomers({String search = ''}) async {
+    final db = await database;
+
+    if (search.trim().isEmpty) {
+      return db.query(
+        'customers',
+        where: 'isActive = 1',
+        orderBy: 'name COLLATE NOCASE ASC',
+      );
+    }
+
+    return db.query(
+      'customers',
+      where: 'isActive = 1 AND (name LIKE ? OR phone LIKE ?)',
+      whereArgs: ['%${search.trim()}%', '%${search.trim()}%'],
+      orderBy: 'name COLLATE NOCASE ASC',
+    );
+  }
+
+  Future<Map<String, dynamic>?> getCustomerById(int id) async {
+    final db = await database;
+    final rows = await db.query(
+      'customers',
+      where: 'id = ? AND isActive = 1',
+      whereArgs: [id],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<List<Map<String, dynamic>>> getCustomerTransactions(int customerId) async {
+    final db = await database;
+    return db.query(
+      'customer_transactions',
+      where: 'customerId = ?',
+      whereArgs: [customerId],
+      orderBy: 'createdAt DESC, id DESC',
+    );
+  }
+
+  Future<int> addCustomerTransaction(Map<String, dynamic> data) async {
+    final db = await database;
+    return db.insert('customer_transactions', data);
+  }
+
+  Future<int> getCustomerBalance(int customerId) async {
+    final db = await database;
+    final rows = await db.rawQuery('''
+      SELECT COALESCE(
+        SUM(CASE WHEN type = 'debt' THEN amount
+                 WHEN type = 'payment' THEN -amount
+                 ELSE 0 END), 0
+      ) AS balance
+      FROM customer_transactions
+      WHERE customerId = ?
+    ''', [customerId]);
 
     return Sqflite.firstIntValue(rows) ?? 0;
   }
 
-  // ---------------- DATABASE UTILS ----------------
+  Future<List<Map<String, dynamic>>> getCustomersWithBalances() async {
+    final db = await database;
+    return db.rawQuery('''
+      SELECT c.*,
+        COALESCE(SUM(
+          CASE WHEN t.type = 'debt' THEN t.amount
+               WHEN t.type = 'payment' THEN -t.amount
+               ELSE 0 END
+        ), 0) AS balance
+      FROM customers c
+      LEFT JOIN customer_transactions t ON t.customerId = c.id
+      WHERE c.isActive = 1
+      GROUP BY c.id
+      ORDER BY c.name COLLATE NOCASE ASC
+    ''');
+  }
+
+  // DATABASE UTILS
 
   Future<void> close() async {
     if (_database != null) {
