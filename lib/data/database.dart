@@ -18,11 +18,9 @@ class AppDatabase {
 
   Future<Database> get database async {
     if (_database != null) return _database!;
-
     if (_opening != null) return _opening!;
 
     _opening = _openDatabase();
-
     try {
       _database = await _opening!;
       return _database!;
@@ -81,7 +79,7 @@ class AppDatabase {
 
     await db.execute('''
       CREATE TABLE price_history (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id INTEGER PRIMARY PRIMARY KEY AUTOINCREMENT,
         productId INTEGER NOT NULL,
         oldPrice INTEGER NOT NULL,
         newPrice INTEGER NOT NULL,
@@ -92,20 +90,17 @@ class AppDatabase {
       )
     ''');
 
-    await db.execute('''
-      CREATE INDEX idx_products_name
-      ON products(name)
-    ''');
+    await db.execute(
+      'CREATE INDEX idx_products_name ON products(name)',
+    );
 
-    await db.execute('''
-      CREATE INDEX idx_products_barcode
-      ON products(barcode)
-    ''');
+    await db.execute(
+      'CREATE INDEX idx_products_barcode ON products(barcode)',
+    );
 
-    await db.execute('''
-      CREATE INDEX idx_products_category
-      ON products(category)
-    ''');
+    await db.execute(
+      'CREATE INDEX idx_products_category ON products(category)',
+    );
 
     await db.insert('settings', {
       'key': 'store_name',
@@ -181,7 +176,6 @@ class AppDatabase {
     String barcode,
   ) async {
     final db = await database;
-
     final result = await db.query(
       'products',
       where: 'barcode = ?',
@@ -189,8 +183,7 @@ class AppDatabase {
       limit: 1,
     );
 
-    if (result.isEmpty) return null;
-    return result.first;
+    return result.isEmpty ? null : result.first;
   }
 
   Future<int> getProductCount() async {
@@ -226,7 +219,6 @@ class AppDatabase {
     String defaultValue = '',
   }) async {
     final db = await database;
-
     final result = await db.query(
       'settings',
       where: 'key = ?',
@@ -234,13 +226,11 @@ class AppDatabase {
       limit: 1,
     );
 
-    if (result.isEmpty) return defaultValue;
-    return result.first['value'] as String;
+    return result.isEmpty ? defaultValue : result.first['value'] as String;
   }
 
   Future<void> setSetting(String key, String value) async {
     final db = await database;
-
     await db.insert(
       'settings',
       {'key': key, 'value': value},
