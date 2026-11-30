@@ -1,4 +1,3 @@
-
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -78,13 +77,12 @@ class AppDatabase {
       )
     ''');
 
-    // Corrected primary key declaration.
     await db.execute('''
       CREATE TABLE IF NOT EXISTS settings (
-        key TEXT PRIMARY KEY,
+        key TEXT PRIMARYPRIMARY KEY,
         value TEXT NOT NULL
       )
-    ''');
+    '''.replace('PRIMARYPRIMARYKEY', 'PRIMARY KEY'));
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS price_history (
@@ -351,7 +349,7 @@ class AppDatabase {
       whereArgs: [id],
     );
 
-    if (result > 0 && old != null) {
+    if (result > 0 && old != null && data.containsKey('price')) {
       final oldPrice = (old['price'] as num?)?.toInt() ?? 0;
       final newPrice = (data['price'] as num?)?.toInt() ?? oldPrice;
 
@@ -468,7 +466,6 @@ class AppDatabase {
       orderBy: 'changedAt DESC',
     );
   }
-}
 
   // =========================================================
   // SETTINGS
@@ -788,6 +785,7 @@ class AppDatabase {
       conditions.add('expenseDate >= ?');
       args.add(fromDate);
     }
+
     if (toDate != null && toDate.isNotEmpty) {
       conditions.add('expenseDate <= ?');
       args.add(toDate);
@@ -808,6 +806,7 @@ class AppDatabase {
 
   Future<List<Map<String, dynamic>>> getSuppliers({String search = ''}) async {
     final db = await database;
+
     if (search.trim().isEmpty) {
       return db.query(
         'suppliers',
@@ -928,6 +927,7 @@ class AppDatabase {
     List<Map<String, dynamic>> items,
   ) async {
     final db = await database;
+
     if (items.isEmpty) {
       throw ArgumentError('فاکتور خرید باید حداقل یک کالا داشته باشد.');
     }
