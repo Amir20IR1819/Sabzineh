@@ -11,6 +11,7 @@ import 'screens/debt_alerts_screen.dart';
 import 'screens/stock_alerts_screen.dart';
 import 'screens/expenses_screen.dart';
 import 'screens/suppliers_screen.dart';
+import 'screens/supplier_payments_screen.dart';
 import 'screens/purchases_screen.dart';
 
 void main() {
@@ -235,10 +236,17 @@ class MoreScreen extends StatelessWidget {
       ),
       _MoreModule(
         title: 'مدیریت تأمین‌کنندگان',
-        description: 'ثبت فروشندگان، گردش حساب و پرداخت بدهی',
+        description: 'ثبت فروشندگان و مشاهده گردش حساب',
         icon: Icons.local_shipping_outlined,
         color: Color(0xFF16834A),
         pageType: 'suppliers',
+      ),
+      _MoreModule(
+        title: 'پرداخت به تأمین‌کنندگان',
+        description: 'ثبت پرداخت نقدی و چکی و مشاهده بدهی',
+        icon: Icons.payments_outlined,
+        color: Color(0xFF00897B),
+        pageType: 'supplierPayments',
       ),
     ];
 
@@ -275,25 +283,52 @@ class MoreScreen extends StatelessWidget {
                     onTap: () {
                       switch (module.pageType) {
                         case 'purchases':
-                          _openPage(context, const PurchasesScreen());
+                          _openPage(
+                            context,
+                            const PurchasesScreen(),
+                          );
                           break;
                         case 'reports':
-                          _openPage(context, const ReportsScreen());
+                          _openPage(
+                            context,
+                            const ReportsScreen(),
+                          );
                           break;
                         case 'customers':
-                          _openPage(context, const CustomersScreen());
+                          _openPage(
+                            context,
+                            const CustomersScreen(),
+                          );
                           break;
                         case 'debts':
-                          _openPage(context, const DebtAlertsScreen());
+                          _openPage(
+                            context,
+                            const DebtAlertsScreen(),
+                          );
                           break;
                         case 'stock':
-                          _openPage(context, const StockAlertsScreen());
+                          _openPage(
+                            context,
+                            const StockAlertsScreen(),
+                          );
                           break;
                         case 'expenses':
-                          _openPage(context, const ExpensesScreen());
+                          _openPage(
+                            context,
+                            const ExpensesScreen(),
+                          );
                           break;
                         case 'suppliers':
-                          _openPage(context, const SuppliersScreen());
+                          _openPage(
+                            context,
+                            const SuppliersScreen(),
+                          );
+                          break;
+                        case 'supplierPayments':
+                          _openPage(
+                            context,
+                            const SupplierPaymentsScreen(),
+                          );
                           break;
                       }
                     },
@@ -314,7 +349,8 @@ class MoreScreen extends StatelessWidget {
                           const SizedBox(width: 14),
                           Expanded(
                             child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisAlignment:
+                                  MainAxisAlignment.center,
                               crossAxisAlignment:
                                   CrossAxisAlignment.start,
                               children: [
