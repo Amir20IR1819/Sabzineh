@@ -27,6 +27,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
 
   List<Map<String, dynamic>> _suppliers = [];
   List<Map<String, dynamic>> _products = [];
+
   final List<PurchaseItem> _items = [];
 
   int? _supplierId;
@@ -82,27 +83,31 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     var result = input;
 
     for (var i = 0; i < 10; i++) {
-      result = result.replaceAll(persian[i], '$i");
-      result = result.replaceAll(arabic[i], "$i");
+      result = result.replaceAll(persian[i], i.toString());
+      result = result.replaceAll(arabic[i], i.toString());
     }
 
     return result;
   }
 
+  // تبدیل متن به عدد اعشاری
   double? _parseDecimal(String input) {
     final normalized = _normalizeDigits(input.trim())
         .replaceAll(',', '')
         .replaceAll('٬', '')
         .replaceAll('٫', '.')
+        .replaceAll('،', '')
         .replaceAll(' ', '');
 
     return double.tryParse(normalized);
   }
 
+  // تبدیل متن به مبلغ صحیح
   int? _parseMoney(String input) {
     final normalized = _normalizeDigits(input.trim())
         .replaceAll(',', '')
         .replaceAll('٬', '')
+        .replaceAll('،', '')
         .replaceAll(' ', '');
 
     return int.tryParse(normalized);
@@ -166,6 +171,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   }
 
   Future<void> _addProduct() async {
+    if (_saving) return;
+
     if (_products.isEmpty) {
       _showMessage('هنوز کالایی در انبار ثبت نشده است.');
       return;
@@ -235,8 +242,10 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                   );
 
                   if (quantity == null ||
+                      !quantity.isFinite ||
                       quantity <= 0 ||
                       price == null ||
+                      !price.isFinite ||
                       price < 0) {
                     ScaffoldMessenger.of(dialogContext).showSnackBar(
                       const SnackBar(
@@ -282,12 +291,16 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   }
 
   void _removeItem(int index) {
+    if (_saving) return;
+
     setState(() {
       _items.removeAt(index);
     });
   }
 
   Future<void> _editItem(int index) async {
+    if (_saving) return;
+
     final item = _items[index];
 
     final quantityController = TextEditingController(
@@ -323,7 +336,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                   controller: priceController,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
-                    labelText: 'قیمت خرید هر واحد',
+                    labelText: 'قیمت خرید هر واحد (تومان)',
                   ),
                 ),
               ],
@@ -343,8 +356,10 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                   );
 
                   if (quantity == null ||
+                      !quantity.isFinite ||
                       quantity <= 0 ||
                       price == null ||
+                      !price.isFinite ||
                       price < 0) {
                     ScaffoldMessenger.of(dialogContext).showSnackBar(
                       const SnackBar(
@@ -522,9 +537,11 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                           );
                         }),
                       ],
-                      onChanged: (value) {
-                        setState(() => _supplierId = value);
-                      },
+                      onChanged: _saving
+                          ? null
+                          : (value) {
+                              setState(() => _supplierId = value);
+                            },
                     ),
                     const SizedBox(height: 8),
                     ListTile(
@@ -532,12 +549,12 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                       leading: const Icon(Icons.calendar_month),
                       title: const Text('تاریخ فاکتور'),
                       subtitle: Text(
-                        '${_invoiceDate.year}/"
+                        '${_invoiceDate.year}/'
                         '${_invoiceDate.month.toString().padLeft(2, '0')}/'
                         '${_invoiceDate.day.toString().padLeft(2, '0')}',
                       ),
                       trailing: const Icon(Icons.edit_calendar),
-                      onTap: _selectDate,
+                      onTap: _saving ? null : _selectDate,
                     ),
                   ],
                 ),
@@ -628,6 +645,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                     TextField(
                       controller: _discountController,
                       keyboardType: TextInputType.number,
+                      enabled: !_saving,
                       decoration: const InputDecoration(
                         labelText: 'تخفیف فاکتور (تومان)',
                         prefixIcon: Icon(Icons.discount_outlined),
@@ -639,6 +657,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                     TextField(
                       controller: _paidController,
                       keyboardType: TextInputType.number,
+                      enabled: !_saving,
                       decoration: const InputDecoration(
                         labelText: 'پرداخت اولیه (تومان)',
                         prefixIcon: Icon(Icons.payments_outlined),
@@ -675,6 +694,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
               controller: _notesController,
               minLines: 2,
               maxLines: 4,
+              enabled: !_saving,
               decoration: const InputDecoration(
                 labelText: 'توضیحات',
                 border: OutlineInputBorder(),
@@ -798,6 +818,6 @@ class _ProductPickerDialogState extends State<_ProductPickerDialog> {
           child: const Text('لغو'),
         ),
       ],
-    ),
-  );
+    );
+  }
 }
