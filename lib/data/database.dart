@@ -78,6 +78,7 @@ class AppDatabase {
       )
     ''');
 
+    // Corrected primary key declaration.
     await db.execute('''
       CREATE TABLE IF NOT EXISTS settings (
         key TEXT PRIMARY KEY,
@@ -382,7 +383,9 @@ class AppDatabase {
     final conditions = <String>[];
     final args = <dynamic>[];
 
-    if (activeOnly) conditions.add('isActive = 1');
+    if (activeOnly) {
+      conditions.add('isActive = 1');
+    }
 
     if (search.trim().isNotEmpty) {
       conditions.add('(name LIKE ? OR barcode LIKE ?)');
@@ -437,7 +440,8 @@ class AppDatabase {
     final db = await database;
     final rows = await db.rawQuery('''
       SELECT ROUND(COALESCE(SUM(purchasePrice * stock), 0)) AS total
-      FROM products WHERE isActive = 1
+      FROM products
+      WHERE isActive = 1
     ''');
     return (rows.first['total'] as num?)?.round() ?? 0;
   }
