@@ -25,7 +25,7 @@ class AppDatabase {
 
     _database = await openDatabase(
       dbPath,
-      version: 4,
+      version: 5,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -34,12 +34,18 @@ class AppDatabase {
         await _createCustomerTables(db);
         await _createExpenseTable(db);
         await _createSupplierTables(db);
+        await _createPurchaseTables(db);
         await _createDefaultSettings(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _createCustomerTables(db);
         if (oldVersion < 3) await _createExpenseTable(db);
         if (oldVersion < 4) await _createSupplierTables(db);
+        if (oldVersion < 5) {
+          await _createSupplierTables(db);
+          await _ensureSupplierInvoiceColumn(db);
+          await _createPurchaseTables(db);
+        }
       },
     );
 
@@ -120,12 +126,24 @@ class AppDatabase {
       )
     ''');
 
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_products_name ON products(name)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_products_category ON products(category)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_price_history_product ON price_history(productId)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_sales_date ON sales(createdAt)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items(saleId)');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_products_name ON products(name)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_products_category ON products(category)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_price_history_product ON price_history(productId)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_sales_date ON sales(createdAt)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items(saleId)',
+    );
   }
 
   Future<void> _createCustomerTables(Database db) async {
@@ -155,10 +173,18 @@ class AppDatabase {
       )
     ''');
 
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_customers_name ON customers(name)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_customer_transactions_customer ON customer_transactions(customerId)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_customer_transactions_date ON customer_transactions(createdAt)');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_customers_name ON customers(name)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_customer_transactions_customer ON customer_transactions(customerId)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_customer_transactions_date ON customer_transactions(createdAt)',
+    );
   }
 
   Future<void> _createExpenseTable(Database db) async {
@@ -174,8 +200,12 @@ class AppDatabase {
       )
     ''');
 
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expenseDate)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses(category)');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expenseDate)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses(category)',
+    );
   }
 
   Future<void> _createSupplierTables(Database db) async {
@@ -203,15 +233,84 @@ class AppDatabase {
         paymentMethod TEXT NOT NULL DEFAULT 'cash',
         chequeNumber TEXT,
         chequeBank TEXT,
+        invoiceId INTEGER,
         createdAt TEXT NOT NULL,
         FOREIGN KEY(supplierId) REFERENCES suppliers(id) ON DELETE CASCADE
       )
     ''');
 
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_suppliers_name ON suppliers(name)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_suppliers_phone ON suppliers(phone)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_supplier_transactions_supplier ON supplier_transactions(supplierId)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_supplier_transactions_date ON supplier_transactions(createdAt)');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_suppliers_name ON suppliers(name)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_suppliers_phone ON suppliers(phone)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_supplier_transactions_supplier ON supplier_transactions(supplierId)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_supplier_transactions_date ON supplier_transactions(createdAt)',
+    );
+  }
+
+  Future<void> _ensureSupplierInvoiceColumn(Database db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(supplier_transactions)');
+    final hasInvoiceId = columns.any(
+      (column) => column['name'] == 'invoiceId',
+    );
+
+    if (!hasInvoiceId) {
+      await db.execute(
+        'ALTER TABLE supplier_transactions ADD COLUMN invoiceId INTEGER',
+      );
+    }
+  }
+
+  Future<void> _createPurchaseTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS purchase_invoices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        invoiceNumber TEXT NOT NULL UNIQUE,
+        supplierId INTEGER,
+        subtotal INTEGER NOT NULL DEFAULT 0,
+        discount INTEGER NOT NULL DEFAULT 0,
+        total INTEGER NOT NULL DEFAULT 0,
+        paidAmount INTEGER NOT NULL DEFAULT 0,
+        paymentMethod TEXT NOT NULL DEFAULT 'cash',
+        notes TEXT,
+        invoiceDate TEXT NOT NULL,
+        createdAt TEXT NOT NULL,
+        FOREIGN KEY(supplierId) REFERENCES suppliers(id) ON DELETE SET NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS purchase_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        invoiceId INTEGER NOT NULL,
+        productId INTEGER,
+        productName TEXT NOT NULL,
+        unit TEXT NOT NULL DEFAULT 'عدد',
+        quantity REAL NOT NULL DEFAULT 0,
+        unitPurchasePrice INTEGER NOT NULL DEFAULT 0,
+        lineTotal INTEGER NOT NULL DEFAULT 0,
+        FOREIGN KEY(invoiceId) REFERENCES purchase_invoices(id) ON DELETE CASCADE,
+        FOREIGN KEY(productId) REFERENCES products(id) ON DELETE SET NULL
+      )
+    ''');
+
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_purchase_invoice_date ON purchase_invoices(invoiceDate)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_purchase_invoice_supplier ON purchase_invoices(supplierId)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_purchase_items_invoice ON purchase_items(invoiceId)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_supplier_transactions_invoice ON supplier_transactions(invoiceId)',
+    );
   }
 
   Future<void> _createDefaultSettings(Database db) async {
@@ -365,6 +464,7 @@ class AppDatabase {
       orderBy: 'changedAt DESC',
     );
   }
+}
 
   // =========================================================
   // SETTINGS
@@ -812,6 +912,201 @@ class AppDatabase {
       ), 0) AS total
       FROM supplier_transactions
     ''');
+    return (rows.first['total'] as num?)?.toInt() ?? 0;
+  }
+
+  // =========================================================
+  // PURCHASE INVOICES
+  // =========================================================
+
+  Future<int> recordPurchaseInvoice(
+    Map<String, dynamic> invoice,
+    List<Map<String, dynamic>> items,
+  ) async {
+    final db = await database;
+    if (items.isEmpty) {
+      throw ArgumentError('فاکتور خرید باید حداقل یک کالا داشته باشد.');
+    }
+
+    return db.transaction((txn) async {
+      final total = (invoice['total'] as num?)?.toInt() ?? 0;
+      final paid = (invoice['paidAmount'] as num?)?.toInt() ?? 0;
+      final supplierId = invoice['supplierId'] as int?;
+
+      if (total < 0 || paid < 0 || paid > total) {
+        throw ArgumentError('مبلغ فاکتور یا پرداخت معتبر نیست.');
+      }
+
+      final invoiceData = Map<String, dynamic>.from(invoice)
+        ..remove('id')
+        ..remove('supplierName')
+        ..remove('paymentDueDate')
+        ..remove('chequeNumber')
+        ..remove('chequeBank');
+
+      final invoiceId = await txn.insert('purchase_invoices', invoiceData);
+      final now = DateTime.now().toIso8601String();
+
+      for (final rawItem in items) {
+        final item = Map<String, dynamic>.from(rawItem);
+        final quantity = (item['quantity'] as num?)?.toDouble() ?? 0;
+        final price =
+            (item['unitPurchasePrice'] as num?)?.toInt() ?? 0;
+        final lineTotal = (item['lineTotal'] as num?)?.toInt() ??
+            (quantity * price).round();
+
+        if (quantity <= 0 || price < 0 || lineTotal < 0) {
+          throw ArgumentError('مقدار یا قیمت کالا در فاکتور معتبر نیست.');
+        }
+
+        item
+          ..remove('id')
+          ..remove('invoiceId')
+          ..['invoiceId'] = invoiceId
+          ..['lineTotal'] = lineTotal;
+
+        await txn.insert('purchase_items', item);
+
+        final productId = rawItem['productId'] as int?;
+
+        if (productId != null) {
+          final product = await txn.query(
+            'products',
+            where: 'id = ?',
+            whereArgs: [productId],
+            limit: 1,
+          );
+
+          if (product.isEmpty) {
+            throw ArgumentError('کالای انتخاب‌شده وجود ندارد.');
+          }
+
+          await txn.rawUpdate(
+            'UPDATE products SET stock = stock + ?, purchasePrice = ?, updatedAt = ? WHERE id = ?',
+            [quantity, price, now, productId],
+          );
+        }
+      }
+
+      if (supplierId != null) {
+        final supplier = await txn.query(
+          'suppliers',
+          where: 'id = ?',
+          whereArgs: [supplierId],
+          limit: 1,
+        );
+
+        if (supplier.isEmpty) {
+          throw ArgumentError('تأمین‌کننده انتخاب‌شده وجود ندارد.');
+        }
+
+        await txn.insert('supplier_transactions', {
+          'supplierId': supplierId,
+          'type': 'purchase',
+          'amount': total,
+          'description':
+              'فاکتور خرید ${invoice['invoiceNumber'] ?? ''}',
+          'dueDate': null,
+          'paymentMethod': 'invoice',
+          'chequeNumber': null,
+          'chequeBank': null,
+          'invoiceId': invoiceId,
+          'createdAt': now,
+        });
+
+        if (paid > 0) {
+          await txn.insert('supplier_transactions', {
+            'supplierId': supplierId,
+            'type': 'payment',
+            'amount': paid,
+            'description':
+                'پرداخت هنگام ثبت فاکتور ${invoice['invoiceNumber'] ?? ''}',
+            'dueDate': invoice['paymentDueDate'],
+            'paymentMethod': invoice['paymentMethod'] ?? 'cash',
+            'chequeNumber': invoice['chequeNumber'],
+            'chequeBank': invoice['chequeBank'],
+            'invoiceId': invoiceId,
+            'createdAt': now,
+          });
+        }
+      }
+
+      return invoiceId;
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> getPurchaseInvoices({
+    String search = '',
+    int limit = 500,
+  }) async {
+    final db = await database;
+
+    if (search.trim().isEmpty) {
+      return db.rawQuery('''
+        SELECT p.*, s.name AS supplierName
+        FROM purchase_invoices p
+        LEFT JOIN suppliers s ON s.id = p.supplierId
+        ORDER BY p.invoiceDate DESC, p.id DESC
+        LIMIT ?
+      ''', [limit]);
+    }
+
+    return db.rawQuery('''
+      SELECT p.*, s.name AS supplierName
+      FROM purchase_invoices p
+      LEFT JOIN suppliers s ON s.id = p.supplierId
+      WHERE p.invoiceNumber LIKE ? OR s.name LIKE ?
+      ORDER BY p.invoiceDate DESC, p.id DESC
+      LIMIT ?
+    ''', ['%${search.trim()}%', '%${search.trim()}%', limit]);
+  }
+
+  Future<Map<String, dynamic>?> getPurchaseInvoiceById(int id) async {
+    final db = await database;
+    final rows = await db.rawQuery('''
+      SELECT p.*, s.name AS supplierName
+      FROM purchase_invoices p
+      LEFT JOIN suppliers s ON s.id = p.supplierId
+      WHERE p.id = ?
+      LIMIT 1
+    ''', [id]);
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<List<Map<String, dynamic>>> getPurchaseItems(int invoiceId) async {
+    final db = await database;
+    return db.query(
+      'purchase_items',
+      where: 'invoiceId = ?',
+      whereArgs: [invoiceId],
+      orderBy: 'id ASC',
+    );
+  }
+
+  Future<int> getPurchaseTotal({
+    String? fromDate,
+    String? toDate,
+  }) async {
+    final db = await database;
+    final filters = <String>[];
+    final args = <dynamic>[];
+
+    if (fromDate != null && fromDate.isNotEmpty) {
+      filters.add('invoiceDate >= ?');
+      args.add(fromDate);
+    }
+
+    if (toDate != null && toDate.isNotEmpty) {
+      filters.add('invoiceDate <= ?');
+      args.add(toDate);
+    }
+
+    final rows = await db.rawQuery('''
+      SELECT COALESCE(SUM(total), 0) AS total
+      FROM purchase_invoices
+      ${filters.isEmpty ? '' : 'WHERE ${filters.join(' AND ')}'}
+    ''', args);
+
     return (rows.first['total'] as num?)?.toInt() ?? 0;
   }
 
