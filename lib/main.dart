@@ -11,6 +11,7 @@ import 'screens/debt_alerts_screen.dart';
 import 'screens/stock_alerts_screen.dart';
 import 'screens/expenses_screen.dart';
 import 'screens/suppliers_screen.dart';
+import 'screens/purchases_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -136,7 +137,9 @@ class _MainShellState extends State<MainShell> {
                         SizedBox(height: 8),
                         Text(
                           'سبزینه',
-                          style: TextStyle(fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ],
                     ),
@@ -188,6 +191,13 @@ class MoreScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const modules = <_MoreModule>[
+      _MoreModule(
+        title: 'ثبت فاکتور خرید',
+        description: 'ثبت خرید جدید و افزایش موجودی کالاها',
+        icon: Icons.add_shopping_cart_outlined,
+        color: Color(0xFF16834A),
+        pageType: 'purchases',
+      ),
       _MoreModule(
         title: 'گزارش‌های فروش',
         description: 'بررسی فروش، پرداخت‌ها و عملکرد فروشگاه',
@@ -253,7 +263,8 @@ class MoreScreen extends StatelessWidget {
                 crossAxisCount: columns,
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
-                childAspectRatio: constraints.maxWidth < 600 ? 2.1 : 1.55,
+                childAspectRatio:
+                    constraints.maxWidth < 600 ? 2.1 : 1.55,
               ),
               itemBuilder: (context, index) {
                 final module = modules[index];
@@ -263,6 +274,9 @@ class MoreScreen extends StatelessWidget {
                   child: InkWell(
                     onTap: () {
                       switch (module.pageType) {
+                        case 'purchases':
+                          _openPage(context, const PurchasesScreen());
+                          break;
                         case 'reports':
                           _openPage(context, const ReportsScreen());
                           break;
@@ -289,7 +303,8 @@ class MoreScreen extends StatelessWidget {
                         children: [
                           CircleAvatar(
                             radius: 27,
-                            backgroundColor: module.color.withValues(alpha: 0.12),
+                            backgroundColor:
+                                module.color.withValues(alpha: 0.12),
                             child: Icon(
                               module.icon,
                               color: module.color,
@@ -300,7 +315,8 @@ class MoreScreen extends StatelessWidget {
                           Expanded(
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                              crossAxisAlignment:
+                                  CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   module.title,
