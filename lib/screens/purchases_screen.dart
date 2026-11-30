@@ -74,6 +74,40 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     super.dispose();
   }
 
+  // تبدیل اعداد فارسی و عربی به انگلیسی
+  String _normalizeDigits(String input) {
+    const persian = '۰۱۲۳۴۵۶۷۸۹';
+    const arabic = '٠١٢٣٤٥٦٧٨٩';
+
+    var result = input;
+
+    for (var i = 0; i < 10; i++) {
+      result = result.replaceAll(persian[i], '$i");
+      result = result.replaceAll(arabic[i], "$i");
+    }
+
+    return result;
+  }
+
+  double? _parseDecimal(String input) {
+    final normalized = _normalizeDigits(input.trim())
+        .replaceAll(',', '')
+        .replaceAll('٬', '')
+        .replaceAll('٫', '.')
+        .replaceAll(' ', '');
+
+    return double.tryParse(normalized);
+  }
+
+  int? _parseMoney(String input) {
+    final normalized = _normalizeDigits(input.trim())
+        .replaceAll(',', '')
+        .replaceAll('٬', '')
+        .replaceAll(' ', '');
+
+    return int.tryParse(normalized);
+  }
+
   int get _subtotal {
     return _items.fold<int>(
       0,
@@ -81,29 +115,17 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     );
   }
 
-  int get _rawDiscount {
-    return int.tryParse(_discountController.text.trim()) ?? 0;
-  }
+  int get _rawDiscount => _parseMoney(_discountController.text) ?? 0;
 
-  int get _rawPaid {
-    return int.tryParse(_paidController.text.trim()) ?? 0;
-  }
+  int get _rawPaid => _parseMoney(_paidController.text) ?? 0;
 
-  int get _discount {
-    return _rawDiscount.clamp(0, _subtotal);
-  }
+  int get _discount => _rawDiscount.clamp(0, _subtotal).toInt();
 
-  int get _total {
-    return _subtotal - _discount;
-  }
+  int get _total => _subtotal - _discount;
 
-  int get _paid {
-    return _rawPaid.clamp(0, _total);
-  }
+  int get _paid => _rawPaid.clamp(0, _total).toInt();
 
-  int get _remaining {
-    return _total - _paid;
-  }
+  int get _remaining => _total - _paid;
 
   String _money(int amount) {
     final value = amount.toString();
@@ -113,6 +135,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
       buffer.write(value[i]);
 
       final remaining = value.length - i - 1;
+
       if (remaining > 0 && remaining % 3 == 0) {
         buffer.write(',');
       }
@@ -158,80 +181,86 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     if (product == null || !mounted) return;
 
     final quantityController = TextEditingController(text: '1');
+
+    final purchasePrice =
+        (product['purchasePrice'] as num?)?.toDouble() ?? 0;
+
     final priceController = TextEditingController(
-      text: ((product['purchasePrice'] as num?) ?? 0)
-          .toInt()
-          .toString(),
+      text: purchasePrice.toStringAsFixed(0),
     );
 
-    final result = await showDialog<Map<String, double>>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: Text('افزودن ${product['name"] ?? product["name"]}'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: quantityController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
+    Map<String, double>? result;
+
+    try {
+      result = await showDialog<Map<String, double>>(
+        context: context,
+        builder: (dialogContext) {
+          return AlertDialog(
+            title: Text('افزودن ${product['name'] ?? ''}'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: quantityController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'تعداد / وزن',
+                    hintText: 'مثلاً 2.5',
+                  ),
                 ),
-                decoration: const InputDecoration(
-                  labelText: 'تعداد / وزن',
-                  hintText: 'مثلاً 2.5',
+                const SizedBox(height: 12),
+                TextField(
+                  controller: priceController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'قیمت خرید هر واحد (تومان)',
+                  ),
                 ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('لغو'),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: priceController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'قیمت خرید هر واحد (تومان)',
-                ),
+              FilledButton(
+                onPressed: () {
+                  final quantity = _parseDecimal(
+                    quantityController.text,
+                  );
+                  final price = _parseDecimal(
+                    priceController.text,
+                  );
+
+                  if (quantity == null ||
+                      quantity <= 0 ||
+                      price == null ||
+                      price < 0) {
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(
+                      const SnackBar(
+                        content: Text('تعداد یا قیمت واردشده معتبر نیست.'),
+                      ),
+                    );
+                    return;
+                  }
+
+                  Navigator.pop(dialogContext, {
+                    'quantity': quantity,
+                    'price': price,
+                  });
+                },
+                child: const Text('افزودن'),
               ),
             ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('لغو'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final quantity = double.tryParse(
-                  quantityController.text.trim(),
-                );
-                final price = double.tryParse(
-                  priceController.text.trim(),
-                );
-
-                if (quantity == null ||
-                    quantity <= 0 ||
-                    price == null ||
-                    price < 0) {
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    const SnackBar(
-                      content: Text('تعداد یا قیمت واردشده معتبر نیست.'),
-                    ),
-                  );
-                  return;
-                }
-
-                Navigator.pop(dialogContext, {
-                  'quantity': quantity,
-                  'price': price,
-                });
-              },
-              child: const Text('افزودن'),
-            ),
-          ],
-        );
-      },
-    );
-
-    quantityController.dispose();
-    priceController.dispose();
+          );
+        },
+      );
+    } finally {
+      quantityController.dispose();
+      priceController.dispose();
+    }
 
     if (result == null || !mounted) return;
 
@@ -264,77 +293,82 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     final quantityController = TextEditingController(
       text: item.quantity.toString(),
     );
+
     final priceController = TextEditingController(
       text: item.unitPurchasePrice.toString(),
     );
 
-    final result = await showDialog<Map<String, double>>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: Text('ویرایش ${item.productName}'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: quantityController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
+    Map<String, double>? result;
+
+    try {
+      result = await showDialog<Map<String, double>>(
+        context: context,
+        builder: (dialogContext) {
+          return AlertDialog(
+            title: Text('ویرایش ${item.productName}'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: quantityController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'تعداد / وزن',
+                  ),
                 ),
-                decoration: const InputDecoration(
-                  labelText: 'تعداد / وزن',
+                const SizedBox(height: 12),
+                TextField(
+                  controller: priceController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'قیمت خرید هر واحد',
+                  ),
                 ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('لغو'),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: priceController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'قیمت خرید هر واحد',
-                ),
+              FilledButton(
+                onPressed: () {
+                  final quantity = _parseDecimal(
+                    quantityController.text,
+                  );
+                  final price = _parseDecimal(
+                    priceController.text,
+                  );
+
+                  if (quantity == null ||
+                      quantity <= 0 ||
+                      price == null ||
+                      price < 0) {
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(
+                      const SnackBar(
+                        content: Text('مقادیر معتبر نیستند.'),
+                      ),
+                    );
+                    return;
+                  }
+
+                  Navigator.pop(dialogContext, {
+                    'quantity': quantity,
+                    'price': price,
+                  });
+                },
+                child: const Text('ذخیره'),
               ),
             ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('لغو'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final quantity = double.tryParse(
-                  quantityController.text.trim(),
-                );
-                final price = double.tryParse(
-                  priceController.text.trim(),
-                );
-
-                if (quantity == null ||
-                    quantity <= 0 ||
-                    price == null ||
-                    price < 0) {
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    const SnackBar(
-                      content: Text('مقادیر معتبر نیستند.'),
-                    ),
-                  );
-                  return;
-                }
-
-                Navigator.pop(dialogContext, {
-                  'quantity': quantity,
-                  'price': price,
-                });
-              },
-              child: const Text('ذخیره'),
-            ),
-          ],
-        );
-      },
-    );
-
-    quantityController.dispose();
-    priceController.dispose();
+          );
+        },
+      );
+    } finally {
+      quantityController.dispose();
+      priceController.dispose();
+    }
 
     if (result == null || !mounted) return;
 
@@ -353,7 +387,9 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   Future<void> _saveInvoice() async {
     if (_saving) return;
 
-    if (_invoiceNumberController.text.trim().isEmpty) {
+    final invoiceNumber = _invoiceNumberController.text.trim();
+
+    if (invoiceNumber.isEmpty) {
       _showMessage('شماره فاکتور را وارد کنید.');
       return;
     }
@@ -377,7 +413,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
 
     try {
       final invoice = PurchaseInvoice(
-        invoiceNumber: _invoiceNumberController.text.trim(),
+        invoiceNumber: invoiceNumber,
         supplierId: _supplierId,
         items: List<PurchaseItem>.from(_items),
         subtotal: _subtotal,
@@ -496,7 +532,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                       leading: const Icon(Icons.calendar_month),
                       title: const Text('تاریخ فاکتور'),
                       subtitle: Text(
-                        '${_invoiceDate.year}/'
+                        '${_invoiceDate.year}/"
                         '${_invoiceDate.month.toString().padLeft(2, '0')}/'
                         '${_invoiceDate.day.toString().padLeft(2, '0')}',
                       ),
@@ -507,7 +543,6 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                 ),
               ),
             ),
-
             const SizedBox(height: 12),
 
             // اقلام فاکتور
@@ -520,13 +555,12 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                   ),
                 ),
                 FilledButton.icon(
-                  onPressed: _addProduct,
+                  onPressed: _saving ? null : _addProduct,
                   icon: const Icon(Icons.add),
                   label: const Text('افزودن کالا'),
                 ),
               ],
             ),
-
             const SizedBox(height: 8),
 
             if (_items.isEmpty)
@@ -562,18 +596,22 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                         children: [
                           IconButton(
                             tooltip: 'ویرایش',
-                            onPressed: () => _editItem(index),
+                            onPressed: _saving
+                                ? null
+                                : () => _editItem(index),
                             icon: const Icon(Icons.edit_outlined),
                           ),
                           IconButton(
                             tooltip: 'حذف',
-                            onPressed: () => _removeItem(index),
+                            onPressed: _saving
+                                ? null
+                                : () => _removeItem(index),
                             icon: const Icon(Icons.delete_outline),
                           ),
                         ],
                       ),
                     ),
-                    onTap: () => _editItem(index),
+                    onTap: _saving ? null : () => _editItem(index),
                   ),
                 );
               }),
@@ -630,7 +668,6 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                 ),
               ),
             ),
-
             const SizedBox(height: 12),
 
             // توضیحات
@@ -643,7 +680,6 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                 border: OutlineInputBorder(),
               ),
             ),
-
             const SizedBox(height: 20),
 
             // دکمه ذخیره
@@ -762,6 +798,6 @@ class _ProductPickerDialogState extends State<_ProductPickerDialog> {
           child: const Text('لغو'),
         ),
       ],
-    );
-  }
+    ),
+  );
 }
