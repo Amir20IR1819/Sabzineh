@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import '../data/database.dart';
 
@@ -59,8 +58,8 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
     const arabic = '٠١٢٣٤٥٦٧٨٩';
 
     for (int i = 0; i < 10; i++) {
-      value = value.replaceAll(persian[i], '$i");
-      value = value.replaceAll(arabic[i], "$i");
+      value = value.replaceAll(persian[i], '$i');
+      value = value.replaceAll(arabic[i], '$i');
     }
 
     return value;
@@ -89,7 +88,7 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
 
       if (!mounted) return;
 
-      int? previousId = _selectedSupplierId;
+      final previousId = _selectedSupplierId;
 
       final exists = previousId != null &&
           result.any((s) => (s['id'] as num).toInt() == previousId);
@@ -112,12 +111,16 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
           final selected = result.firstWhere(
             (s) => (s['id'] as num).toInt() == selectedId,
           );
+
           _balance = (selected['balance'] as num?)?.toInt() ?? 0;
         }
       });
 
       if (selectedId != null) {
         await _loadSupplierTransactions(selectedId);
+      } else {
+        // جلوگیری از اعمال درخواست قدیمی گردش حساب
+        _transactionRequestId++;
       }
     } catch (e) {
       if (!mounted) return;
@@ -142,6 +145,7 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
       });
     } catch (e) {
       if (!mounted || requestId != _transactionRequestId) return;
+
       _showMessage('خطا در دریافت گردش حساب: $e');
     }
   }
@@ -199,7 +203,7 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
     setState(() => _saving = true);
 
     try {
-      // بررسی مجدد مانده حساب قبل از ثبت
+      // بررسی مجدد مانده حساب قبل از ثبت پرداخت
       final supplierId = _selectedSupplierId!;
       final freshBalance = await _db.getSupplierBalance(supplierId);
 
@@ -210,6 +214,7 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
           _balance = freshBalance;
           _saving = false;
         });
+
         _showMessage('این تأمین‌کننده بدهی قابل پرداخت ندارد.');
         return;
       }
@@ -219,9 +224,12 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
           _balance = freshBalance;
           _saving = false;
         });
+
         _showMessage(
-          'مبلغ پرداخت بیشتر از بدهی فعلی است. مانده: ${_money(freshBalance)} تومان',
+          'مبلغ پرداخت بیشتر از بدهی فعلی است. '
+          'مانده: ${_money(freshBalance)} تومان',
         );
+
         await _loadSupplierTransactions(supplierId);
         return;
       }
@@ -310,6 +318,7 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
       buffer.write(number[i]);
 
       final remaining = number.length - i - 1;
+
       if (remaining > 0 && remaining % 3 == 0) {
         buffer.write(',');
       }
@@ -323,7 +332,10 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
 
     try {
       final date = DateTime.parse(value);
-      return '${date.year}/${date.month.toString().padLeft(2, '0')}/${date.day.toString().padLeft(2, '0')}';
+
+      return '${date.year}/'
+          '${date.month.toString().padLeft(2, '0')}/'
+          '${date.day.toString().padLeft(2, '0')}';
     } catch (_) {
       return value;
     }
@@ -387,7 +399,11 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.store_outlined, size: 64, color: Colors.grey),
+            const Icon(
+              Icons.store_outlined,
+              size: 64,
+              color: Colors.grey,
+            ),
             const SizedBox(height: 12),
             const Text(
               'هنوز تأمین‌کننده‌ای ثبت نشده است.',
@@ -423,7 +439,10 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
 
             return DropdownMenuItem<int>(
               value: id,
-              child: Text(name, overflow: TextOverflow.ellipsis),
+              child: Text(
+                name,
+                overflow: TextOverflow.ellipsis,
+              ),
             );
           }).toList(),
           onChanged: _saving ? null : _onSupplierChanged,
@@ -453,7 +472,7 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              '${_money(_balance.abs())} تومان",
+              '${_money(_balance.abs())} تومان',
               style: TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.bold,
@@ -488,7 +507,10 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
             children: [
               const Text(
                 'ثبت پرداخت جدید',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 16),
               TextFormField(
@@ -502,12 +524,15 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
                 ),
                 validator: (value) {
                   final amount = _parseAmount(value ?? '');
+
                   if (amount == null || amount <= 0) {
                     return 'مبلغ معتبر وارد کنید';
                   }
+
                   if (amount > _balance) {
                     return 'پرداخت بیشتر از بدهی است';
                   }
+
                   return null;
                 },
               ),
@@ -519,15 +544,23 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
                   border: OutlineInputBorder(),
                 ),
                 items: const [
-                  DropdownMenuItem(value: 'cash', child: Text('نقدی')),
-                  DropdownMenuItem(value: 'cheque', child: Text('چک')),
+                  DropdownMenuItem(
+                    value: 'cash',
+                    child: Text('نقدی'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'cheque',
+                    child: Text('چک'),
+                  ),
                 ],
                 onChanged: _saving
                     ? null
                     : (value) {
                         if (value == null) return;
+
                         setState(() {
                           _paymentMethod = value;
+
                           if (value == 'cash') {
                             _chequeDueDate = null;
                             _chequeNumberController.clear();
@@ -550,6 +583,7 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
                         (value == null || value.trim().isEmpty)) {
                       return 'شماره چک را وارد کنید';
                     }
+
                     return null;
                   },
                 ),
@@ -566,6 +600,7 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
                         (value == null || value.trim().isEmpty)) {
                       return 'نام بانک را وارد کنید';
                     }
+
                     return null;
                   },
                 ),
@@ -584,7 +619,10 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
                     padding: EdgeInsets.only(top: 4),
                     child: Text(
                       'انتخاب تاریخ سررسید الزامی است.',
-                      style: TextStyle(color: Colors.red, fontSize: 12),
+                      style: TextStyle(
+                        color: Colors.red,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
               ],
@@ -603,7 +641,9 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
                 width: double.infinity,
                 height: 48,
                 child: ElevatedButton.icon(
-                  onPressed: _saving || _balance <= 0 ? null : _savePayment,
+                  onPressed: _saving || _balance <= 0
+                      ? null
+                      : _savePayment,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _green,
                     foregroundColor: Colors.white,
@@ -618,7 +658,9 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
                           ),
                         )
                       : const Icon(Icons.save_outlined),
-                  label: Text(_saving ? 'در حال ثبت...' : 'ثبت پرداخت'),
+                  label: Text(
+                    _saving ? 'در حال ثبت...' : 'ثبت پرداخت',
+                  ),
                 ),
               ),
             ],
@@ -636,7 +678,10 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
           padding: EdgeInsets.symmetric(vertical: 8),
           child: Text(
             'گردش حساب تأمین‌کننده',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
         if (_transactions.isEmpty)
@@ -644,7 +689,9 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
             elevation: 0,
             child: Padding(
               padding: EdgeInsets.all(20),
-              child: Center(child: Text('گردش حسابی ثبت نشده است.')),
+              child: Center(
+                child: Text('گردش حسابی ثبت نشده است.'),
+              ),
             ),
           )
         else
@@ -654,9 +701,12 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
             final isPayment = type == 'payment';
             final description =
                 transaction['description']?.toString() ?? '';
-            final date = _dateText(transaction['createdAt']?.toString());
-            final method =
-                _paymentLabel(transaction['paymentMethod']?.toString());
+            final date = _dateText(
+              transaction['createdAt']?.toString(),
+            );
+            final method = _paymentLabel(
+              transaction['paymentMethod']?.toString(),
+            );
 
             return Card(
               elevation: 0,
@@ -693,7 +743,9 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
                     if ((transaction['dueDate'] ?? '')
                         .toString()
                         .isNotEmpty)
-                      Text('سررسید: ${_dateText(transaction['dueDate'].toString())}'),
+                      Text(
+                        'سررسید: ${_dateText(transaction['dueDate'].toString())}',
+                      ),
                   ],
                 ),
                 trailing: Text(
