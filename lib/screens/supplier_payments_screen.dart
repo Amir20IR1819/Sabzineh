@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import '../data/database.dart';
 
@@ -32,6 +33,7 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
   bool _saving = false;
 
   int _transactionRequestId = 0;
+  int _supplierRequestId = 0;
 
   static const Color _green = Color(0xFF16845B);
   static const Color _background = Color(0xFFF4F7F5);
@@ -65,7 +67,7 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
     return value;
   }
 
-  // تبدیل مبلغ واردشده به عدد
+  // تبدیل مبلغ ورودی به عدد
   int? _parseAmount(String value) {
     var text = _normalizeDigits(value.trim());
 
@@ -78,20 +80,23 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
     return int.tryParse(text);
   }
 
+  // دریافت لیست تأمین‌کنندگان و مانده حساب
   Future<void> _loadSuppliers() async {
     if (!mounted) return;
+
+    final requestId = ++_supplierRequestId;
 
     setState(() => _loading = true);
 
     try {
       final result = await _db.getSuppliersWithBalances();
 
-      if (!mounted) return;
+      if (!mounted || requestId != _supplierRequestId) return;
 
       final previousId = _selectedSupplierId;
 
       final exists = previousId != null &&
-          result.any((s) => (s['id'] as num).toInt() == previousId);
+          result.any((s) => (s['id'] as num).toInt() == previousId;
 
       final selectedId = exists
           ? previousId
@@ -119,17 +124,17 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
       if (selectedId != null) {
         await _loadSupplierTransactions(selectedId);
       } else {
-        // جلوگیری از اعمال درخواست قدیمی گردش حساب
         _transactionRequestId++;
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || requestId != _supplierRequestId) return;
 
       setState(() => _loading = false);
       _showMessage('خطا در دریافت تأمین‌کنندگان: $e');
     }
   }
 
+  // دریافت گردش حساب و مانده تازه
   Future<void> _loadSupplierTransactions(int supplierId) async {
     final requestId = ++_transactionRequestId;
 
@@ -150,6 +155,7 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
     }
   }
 
+  // انتخاب تأمین‌کننده
   Future<void> _onSupplierChanged(int? supplierId) async {
     if (supplierId == null || _saving) return;
 
@@ -170,6 +176,7 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
     await _loadSupplierTransactions(supplierId);
   }
 
+  // ثبت پرداخت
   Future<void> _savePayment() async {
     if (_saving) return;
 
@@ -202,9 +209,10 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
 
     setState(() => _saving = true);
 
+    final supplierId = _selectedSupplierId!;
+
     try {
-      // بررسی مجدد مانده حساب قبل از ثبت پرداخت
-      final supplierId = _selectedSupplierId!;
+      // بررسی مجدد بدهی، پیش از ثبت
       final freshBalance = await _db.getSupplierBalance(supplierId);
 
       if (!mounted) return;
@@ -216,6 +224,7 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
         });
 
         _showMessage('این تأمین‌کننده بدهی قابل پرداخت ندارد.');
+        await _loadSupplierTransactions(supplierId);
         return;
       }
 
@@ -234,8 +243,11 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
         return;
       }
 
-      final now = DateTime.now();
+      final now = DateTime.now().toIso8601String();
 
+      // کنترل نهایی مبلغ و چک‌های معوق داخل دیتابیس انجام می‌شود.
+      // عملیات درج داخل تراکنش دیتابیس است تا از پرداخت تکراری
+      // یا ثبت ناسازگار در صورت خطا جلوگیری شود.
       await _db.addSupplierTransaction({
         'supplierId': supplierId,
         'type': 'payment',
@@ -254,8 +266,10 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
             ? _chequeBankController.text.trim()
             : null,
         'invoiceId': null,
-        'createdAt': now.toIso8601String(),
+        'createdAt': now,
       });
+
+      if (!mounted) return;
 
       _amountController.clear();
       _descriptionController.clear();
@@ -278,10 +292,16 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
 
       setState(() => _saving = false);
       _showMessage('ثبت پرداخت ناموفق بود: $e');
+
+      // دریافت مجدد مانده پس از خطا
+      await _loadSupplierTransactions(supplierId);
     }
   }
 
+  // انتخاب تاریخ سررسید چک
   Future<void> _pickChequeDueDate() async {
+    if (_saving) return;
+
     final now = DateTime.now();
 
     final picked = await showDatePicker(
@@ -351,6 +371,19 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
         return 'فاکتور';
       default:
         return method ?? 'نامشخص';
+    }
+  }
+
+  String _chequeStatusLabel(String? status) {
+    switch (status) {
+      case 'pending':
+        return 'در انتظار وصول';
+      case 'cleared':
+        return 'وصول‌شده';
+      case 'returned':
+        return 'برگشتی';
+      default:
+        return '';
     }
   }
 
@@ -482,10 +515,10 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
             const SizedBox(height: 6),
             Text(
               isDebt
-                  ? 'مبلغ قابل پرداخت به تأمین‌کننده'
+                  ? 'مبلغ بدهی (چک‌های در انتظار وصول در بدهی لحاظ نشده‌اند)'
                   : isCredit
                       ? 'حساب شما بستانکار است'
-                        : 'در حال حاضر بدهی قابل پرداخت ندارید',
+                      : 'در حال حاضر بدهی قابل پرداخت ندارید',
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 12),
             ),
@@ -632,7 +665,7 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
                 enabled: !_saving,
                 maxLines: 2,
                 decoration: const InputDecoration(
-                  labelText: 'توضییحات (اختیاری)',
+                  labelText: 'توضیحات (اختیاری)',
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -707,6 +740,9 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
             final method = _paymentLabel(
               transaction['paymentMethod']?.toString(),
             );
+            final chequeStatus =
+                transaction['chequeStatus']?.toString();
+            final isCheque = transaction['paymentMethod'] == 'cheque';
 
             return Card(
               elevation: 0,
@@ -732,6 +768,8 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
                   children: [
                     if (description.isNotEmpty) Text(description),
                     Text('$date • $method'),
+                    if (isCheque)
+                      Text('وضعیت چک: ${_chequeStatusLabel(chequeStatus)}'),
                     if ((transaction['chequeNumber'] ?? '')
                         .toString()
                         .isNotEmpty)
