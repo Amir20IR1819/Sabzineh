@@ -1,3 +1,4 @@
+
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -24,7 +25,7 @@ class AppDatabase {
 
     _database = await openDatabase(
       dbPath,
-      version: 5,
+      version: 6,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -44,6 +45,9 @@ class AppDatabase {
           await _createSupplierTables(db);
           await _ensureSupplierInvoiceColumn(db);
           await _createPurchaseTables(db);
+        }
+        if (oldVersion < 6) {
+          await _ensureChequeColumns(db);
         }
       },
     );
@@ -233,6 +237,9 @@ class AppDatabase {
         chequeNumber TEXT,
         chequeBank TEXT,
         invoiceId INTEGER,
+        chequeStatus TEXT NOT NULL DEFAULT 'pending',
+        chequeStatusUpdatedAt TEXT,
+        chequeStatusNote TEXT NOT NULL DEFAULT '',
         createdAt TEXT NOT NULL,
         FOREIGN KEY(supplierId) REFERENCES suppliers(id) ON DELETE CASCADE
       )
@@ -261,6 +268,30 @@ class AppDatabase {
     if (!hasInvoiceId) {
       await db.execute(
         'ALTER TABLE supplier_transactions ADD COLUMN invoiceId INTEGER',
+      );
+    }
+  }
+
+  /// افزودن ستون‌های وضعیت چک به دیتابیس‌های قبلی، بدون حذف اطلاعات.
+  Future<void> _ensureChequeColumns(Database db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(supplier_transactions)');
+    final columnNames = columns.map((column) => column['name']).toSet();
+
+    if (!columnNames.contains('chequeStatus')) {
+      await db.execute(
+        "ALTER TABLE supplier_transactions ADD COLUMN chequeStatus TEXT NOT NULL DEFAULT 'pending'",
+      );
+    }
+
+    if (!columnNames.contains('chequeStatusUpdatedAt')) {
+      await db.execute(
+        'ALTER TABLE supplier_transactions ADD COLUMN chequeStatusUpdatedAt TEXT',
+      );
+    }
+
+    if (!columnNames.contains('chequeStatusNote')) {
+      await db.execute(
+        "ALTER TABLE supplier_transactions ADD COLUMN chequeStatusNote TEXT NOT NULL DEFAULT ''",
       );
     }
   }
@@ -905,14 +936,14 @@ class AppDatabase {
     );
   }
 
-  /// ثبت تراکنش تأمین‌کننده.
-  /// پرداخت بیش از بدهی در سطح دیتابیس جلوگیری می‌شود.
+  /// ثبت تراکنش تأمین‌کننده و کنترل مبلغ پرداخت با درنظرگرفتن چک‌های در انتظار.
   Future<int> addSupplierTransaction(Map<String, dynamic> data) async {
     final db = await database;
 
     final type = data['type']?.toString();
     final amount = (data['amount'] as num?)?.toInt() ?? 0;
     final supplierId = data['supplierId'] as int?;
+    final paymentMethod = data['paymentMethod']?.toString() ?? 'cash';
 
     if (supplierId == null) {
       throw ArgumentError('تأمین‌کننده مشخص نشده است.');
@@ -944,7 +975,10 @@ class AppDatabase {
           SELECT COALESCE(SUM(
             CASE
               WHEN type = 'purchase' THEN amount
-              WHEN type = 'payment' THEN -amount
+              WHEN type = 'payment' AND (
+                COALESCE(paymentMethod, 'cash') != 'cheque'
+                OR COALESCE(chequeStatus, 'pending') = 'cleared'
+              ) THEN -amount
               ELSE 0
             END
           ), 0) AS balance
@@ -952,23 +986,44 @@ class AppDatabase {
           WHERE supplierId = ?
         ''', [supplierId]);
 
+        final pendingRows = await txn.rawQuery('''
+          SELECT COALESCE(SUM(amount), 0) AS pending
+          FROM supplier_transactions
+          WHERE supplierId = ?
+            AND type = 'payment'
+            AND paymentMethod = 'cheque'
+            AND COALESCE(chequeStatus, 'pending') = 'pending'
+        ''', [supplierId]);
+
         final balance =
             (balanceRows.first['balance'] as num?)?.toInt() ?? 0;
+        final pending =
+            (pendingRows.first['pending'] as num?)?.toInt() ?? 0;
+        final available = balance - pending;
 
-        if (balance <= 0) {
-          throw ArgumentError('این تأمین‌کننده بدهی ندارد و امکان ثبت پرداخت نیست.');
+        if (available <= 0) {
+          throw ArgumentError(
+            'مانده قابل پرداخت این تأمین‌کننده صفر است. '
+            'چک‌های در انتظار وصول نیز محاسبه شده‌اند.',
+          );
         }
 
-        if (amount > balance) {
+        if (amount > available) {
           throw ArgumentError(
-            'مبلغ پرداخت از بدهی تأمین‌کننده بیشتر است. '
-            'مانده بدهی: $balance تومان',
+            'مبلغ پرداخت بیشتر از مانده قابل پرداخت است. '
+            'مانده بدهی: $balance تومان، چک‌های در انتظار: $pending تومان، '
+            'مانده قابل پرداخت: $available تومان',
           );
         }
       }
 
       final transactionData = Map<String, dynamic>.from(data);
       transactionData['createdAt'] ??= DateTime.now().toIso8601String();
+
+      if (transactionData['type'] == 'payment' &&
+          paymentMethod == 'cheque') {
+        transactionData['chequeStatus'] ??= 'pending';
+      }
 
       return txn.insert('supplier_transactions', transactionData);
     });
@@ -980,7 +1035,10 @@ class AppDatabase {
       SELECT COALESCE(SUM(
         CASE
           WHEN type = 'purchase' THEN amount
-          WHEN type = 'payment' THEN -amount
+          WHEN type = 'payment' AND (
+            COALESCE(paymentMethod, 'cash') != 'cheque'
+            OR COALESCE(chequeStatus, 'pending') = 'cleared'
+          ) THEN -amount
           ELSE 0
         END
       ), 0) AS balance
@@ -996,7 +1054,10 @@ class AppDatabase {
       SELECT s.*, COALESCE(SUM(
         CASE
           WHEN t.type = 'purchase' THEN t.amount
-          WHEN t.type = 'payment' THEN -t.amount
+          WHEN t.type = 'payment' AND (
+            COALESCE(t.paymentMethod, 'cash') != 'cheque'
+            OR COALESCE(t.chequeStatus, 'pending') = 'cleared'
+          ) THEN -t.amount
           ELSE 0
         END
       ), 0) AS balance
@@ -1014,7 +1075,10 @@ class AppDatabase {
       SELECT COALESCE(SUM(
         CASE
           WHEN type = 'purchase' THEN amount
-          WHEN type = 'payment' THEN -amount
+          WHEN type = 'payment' AND (
+            COALESCE(paymentMethod, 'cash') != 'cheque'
+            OR COALESCE(chequeStatus, 'pending') = 'cleared'
+          ) THEN -amount
           ELSE 0
         END
       ), 0) AS total
@@ -1044,6 +1108,7 @@ class AppDatabase {
       final total = (invoice['total'] as num?)?.toInt() ?? 0;
       final paid = (invoice['paidAmount'] as num?)?.toInt() ?? 0;
       final supplierId = invoice['supplierId'] as int?;
+      final paymentMethod = invoice['paymentMethod']?.toString() ?? 'cash';
 
       if (invoiceNumber.isEmpty) {
         throw ArgumentError('شماره فاکتور خرید وارد نشده است.');
@@ -1065,6 +1130,12 @@ class AppDatabase {
         throw ArgumentError('مبلغ پرداختی نمی‌تواند بیشتر از مبلغ فاکتور باشد.');
       }
 
+      if (paid > 0 &&
+          paymentMethod != 'cash' &&
+          paymentMethod != 'cheque') {
+        throw ArgumentError('روش پرداخت فاکتور معتبر نیست.');
+      }
+
       // بررسی مجموع اقلام فاکتور
       var calculatedSubtotal = 0;
 
@@ -1077,8 +1148,7 @@ class AppDatabase {
           throw ArgumentError('مقدار یا قیمت کالا در فاکتور معتبر نیست.');
         }
 
-        final lineTotal = (quantity * price).round();
-        calculatedSubtotal += lineTotal;
+        calculatedSubtotal += (quantity * price).round();
       }
 
       if (calculatedSubtotal != subtotal) {
@@ -1097,6 +1167,49 @@ class AppDatabase {
 
         if (supplier.isEmpty) {
           throw ArgumentError('تأمین‌کننده انتخاب‌شده وجود ندارد یا غیرفعال است.');
+        }
+
+        // چک‌های قبلی در انتظار وصول
+        final pendingRows = await txn.rawQuery('''
+          SELECT COALESCE(SUM(amount), 0) AS pending
+          FROM supplier_transactions
+          WHERE supplierId = ?
+            AND type = 'payment'
+            AND paymentMethod = 'cheque'
+            AND COALESCE(chequeStatus, 'pending') = 'pending'
+        ''', [supplierId]);
+
+        final pending =
+            (pendingRows.first['pending'] as num?)?.toInt() ?? 0;
+
+        // مانده فعلی قبل از فاکتور
+        final balanceRows = await txn.rawQuery('''
+          SELECT COALESCE(SUM(
+            CASE
+              WHEN type = 'purchase' THEN amount
+              WHEN type = 'payment' AND (
+                COALESCE(paymentMethod, 'cash') != 'cheque'
+                OR COALESCE(chequeStatus, 'pending') = 'cleared'
+              ) THEN -amount
+              ELSE 0
+            END
+          ), 0) AS balance
+          FROM supplier_transactions
+          WHERE supplierId = ?
+        ''', [supplierId]);
+
+        final currentBalance =
+            (balanceRows.first['balance'] as num?)?.toInt() ?? 0;
+
+        // پرداخت نقدی بدهی را کاهش می‌دهد.
+        // پرداخت چکی فعلاً بدهی را کم نمی‌کند اما تعهد آن لحاظ می‌شود.
+        final availableAfterInvoice = currentBalance + total - paid - pending;
+
+        if (availableAfterInvoice < 0) {
+          throw ArgumentError(
+            'این پرداخت باعث بیشتر شدن پرداخت‌ها از بدهی می‌شود. '
+            'چک‌های در انتظار وصول نیز در محاسبه لحاظ شده‌اند.',
+          );
         }
       }
 
@@ -1169,9 +1282,10 @@ class AppDatabase {
             'amount': paid,
             'description': 'پرداخت هنگام ثبت فاکتور $invoiceNumber',
             'dueDate': invoice['paymentDueDate'],
-            'paymentMethod': invoice['paymentMethod'] ?? 'cash',
+            'paymentMethod': paymentMethod,
             'chequeNumber': invoice['chequeNumber'],
             'chequeBank': invoice['chequeBank'],
+            'chequeStatus': paymentMethod == 'cheque' ? 'pending' : null,
             'invoiceId': invoiceId,
             'createdAt': now,
           });
