@@ -16,6 +16,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   List<Map<String, dynamic>> _suppliers = [];
   bool _loading = true;
   int _totalDebt = 0;
+  int _loadRequestId = 0;
 
   static const Color _green = Color(0xFF18864B);
   static const Color _lightGreen = Color(0xFFEAF6EE);
@@ -23,8 +24,8 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   @override
   void initState() {
     super.initState();
-    _loadData();
     _searchController.addListener(_search);
+    _loadData();
   }
 
   @override
@@ -37,31 +38,62 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     _loadData();
   }
 
+  String _normalizeDigits(String value) {
+    const persian = '۰۱۲۳۴۵۶۷۸۹';
+    const arabic = '٠١٢٣٤٥٦٧٨٩';
+
+    for (int i = 0; i < 10; i++) {
+      value = value.replaceAll(persian[i], '$i');
+      value = value.replaceAll(arabic[i], '$i');
+    }
+
+    return value;
+  }
+
+  int? _parseAmount(String value) {
+    var text = _normalizeDigits(value.trim());
+
+    text = text.replaceAll(',', '');
+    text = text.replaceAll('٬', '');
+    text = text.replaceAll(' ', '');
+    text = text.replaceAll('تومان', '');
+    text = text.replaceAll('ریال', '');
+
+    return int.tryParse(text);
+  }
+
   Future<void> _loadData() async {
     if (!mounted) return;
+
+    final requestId = ++_loadRequestId;
     setState(() => _loading = true);
 
     try {
       final suppliers = await _db.getSuppliersWithBalances();
       final debt = await _db.getTotalSupplierDebt();
 
-      final search = _searchController.text.trim();
+      final search = _normalizeDigits(_searchController.text.trim());
+
       final filtered = search.isEmpty
           ? suppliers
           : suppliers.where((s) {
               final name = (s['name'] ?? '').toString();
-              final phone = (s['phone'] ?? '').toString();
+              final phone = _normalizeDigits(
+                (s['phone'] ?? '').toString(),
+              );
               return name.contains(search) || phone.contains(search);
             }).toList();
 
-      if (!mounted) return;
+      if (!mounted || requestId != _loadRequestId) return;
+
       setState(() {
         _suppliers = filtered;
         _totalDebt = debt;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || requestId != _loadRequestId) return;
+
       setState(() => _loading = false);
       _message('خطا در دریافت اطلاعات: $e');
     }
@@ -70,19 +102,27 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   String _money(num value) {
     final text = value.round().toString();
     final buffer = StringBuffer();
+
     for (int i = 0; i < text.length; i++) {
       buffer.write(text[i]);
+
       final remaining = text.length - i - 1;
-      if (remaining > 0 && remaining % 3 == 0) buffer.write(',');
+      if (remaining > 0 && remaining % 3 == 0) {
+        buffer.write(',');
+      }
     }
+
     return buffer.toString();
   }
 
   String _date(String? value) {
     if (value == null || value.isEmpty) return '—';
+
     try {
       final parsed = DateTime.parse(value);
-      return '${parsed.year}/${parsed.month.toString().padLeft(2, '0')}/${parsed.day.toString().padLeft(2, '0')}';
+      return '${parsed.year}/"
+          "${parsed.month.toString().padLeft(2, '0')}/"
+          "${parsed.day.toString().padLeft(2, '0')}";
     } catch (_) {
       return value;
     }
@@ -90,8 +130,12 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
 
   void _message(String text) {
     if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),
+      SnackBar(
+        content: Text(text),
+        behavior: SnackBarBehavior.floating,
+      ),
     );
   }
 
@@ -111,83 +155,94 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
 
     final formKey = GlobalKey<FormState>();
 
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(supplier == null ? 'تأمین‌کننده جدید' : 'ویرایش تأمین‌کننده'),
-        content: SizedBox(
-          width: 460,
-          child: Form(
-            key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextFormField(
-                    controller: nameController,
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      labelText: 'نام تأمین‌کننده *',
-                      prefixIcon: Icon(Icons.store_outlined),
-                      border: OutlineInputBorder(),
+    try {
+      final result = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(
+            supplier == null
+                ? 'تأمین‌کننده جدید'
+                : 'ویرایش تأمین‌کننده',
+          ),
+          content: SizedBox(
+            width: 460,
+            child: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: nameController,
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        labelText: 'نام تأمین‌کننده *',
+                        prefixIcon: Icon(Icons.store_outlined),
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'نام را وارد کنید';
+                        }
+                        return null;
+                      },
                     ),
-                    validator: (value) =>
-                        value == null || value.trim().isEmpty ? 'نام را وارد کنید' : null,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: phoneController,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                      labelText: 'شماره تلفن',
-                      prefixIcon: Icon(Icons.phone_outlined),
-                      border: OutlineInputBorder(),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: phoneController,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(
+                        labelText: 'شماره تلفن',
+                        prefixIcon: Icon(Icons.phone_outlined),
+                        border: OutlineInputBorder(),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: addressController,
-                    maxLines: 2,
-                    decoration: const InputDecoration(
-                      labelText: 'آدرس',
-                      prefixIcon: Icon(Icons.location_on_outlined),
-                      border: OutlineInputBorder(),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: addressController,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'آدرس',
+                        prefixIcon: Icon(Icons.location_on_outlined),
+                        border: OutlineInputBorder(),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: notesController,
-                    maxLines: 2,
-                    decoration: const InputDecoration(
-                      labelText: 'توضیحات',
-                      prefixIcon: Icon(Icons.notes_outlined),
-                      border: OutlineInputBorder(),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: notesController,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'توضیحات',
+                        prefixIcon: Icon(Icons.notes_outlined),
+                        border: OutlineInputBorder(),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('انصراف'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  Navigator.pop(dialogContext, true);
+                }
+              },
+              child: const Text('ذخیره'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('انصراف'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState!.validate()) {
-                Navigator.pop(dialogContext, true);
-              }
-            },
-            child: const Text('ذخیره'),
-          ),
-        ],
-      ),
-    );
+      );
 
-    if (result == true) {
+      if (result != true || !mounted) return;
+
       final now = DateTime.now().toIso8601String();
+
       final data = <String, dynamic>{
         'name': nameController.text.trim(),
         'phone': phoneController.text.trim(),
@@ -206,182 +261,240 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
           await _db.updateSupplier(supplier['id'] as int, data);
           _message('اطلاعات ویرایش شد');
         }
+
         await _loadData();
       } catch (e) {
         _message('ذخیره انجام نشد: $e');
       }
+    } finally {
+      nameController.dispose();
+      phoneController.dispose();
+      addressController.dispose();
+      notesController.dispose();
     }
-
-    nameController.dispose();
-    phoneController.dispose();
-    addressController.dispose();
-    notesController.dispose();
   }
 
-  Future<void> _showSupplierDetails(Map<String, dynamic> supplier) async {
-    final transactions = await _db.getSupplierTransactions(supplier['id'] as int);
-    final balance = await _db.getSupplierBalance(supplier['id'] as int);
-    if (!mounted) return;
+  Future<void> _showSupplierDetails(
+    Map<String, dynamic> supplier,
+  ) async {
+    final supplierId = (supplier['id'] as num).toInt();
 
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          return AlertDialog(
-            title: Text(supplier['name']?.toString() ?? 'تأمین‌کننده'),
-            content: SizedBox(
-              width: 520,
-              height: 440,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if ((supplier['phone'] ?? '').toString().isNotEmpty)
-                    Text('تلفن: ${supplier['phone']}'),
-                  if ((supplier['address'] ?? '').toString().isNotEmpty)
-                    Text('آدرس: ${supplier['address']}'),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: _lightGreen,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    width: double.infinity,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('مانده حساب'),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${_money(balance)} تومان',
-                          style: const TextStyle(
-                            color: _green,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 20,
+    try {
+      final initialTransactions = await _db.getSupplierTransactions(supplierId);
+      final initialBalance = await _db.getSupplierBalance(supplierId);
+
+      if (!mounted) return;
+
+      var transactions = initialTransactions;
+      var currentBalance = initialBalance;
+
+      showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: Text(supplier['name']?.toString() ?? 'تأمین‌کننده'),
+              content: SizedBox(
+                width: 520,
+                height: 440,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if ((supplier['phone'] ?? '').toString().isNotEmpty)
+                      Text('تلفن: ${supplier['phone']}'),
+                    if ((supplier['address'] ?? '').toString().isNotEmpty)
+                      Text('آدرس: ${supplier['address']}'),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: _lightGreen,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      width: double.infinity,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('مانده حساب'),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${_money(currentBalance.abs())} تومان',
+                            style: TextStyle(
+                              color: currentBalance > 0
+                                  ? Colors.deepOrange
+                                  : _green,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 20,
+                            ),
                           ),
+                          Text(
+                            currentBalance > 0
+                                ? 'بدهی شما به تأمین‌کننده'
+                                : currentBalance < 0
+                                    ? 'طلب شما از تأمین‌کننده'
+                                    : 'حساب تسویه شده',
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'گردش حساب',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: () async {
+                            if (currentBalance <= 0) {
+                              _message('این تأمین‌کننده بدهی ندارد');
+                              return;
+                            }
+
+                            await _showPaymentDialog(
+                              supplier,
+                              currentBalance,
+                            );
+
+                            if (!mounted) return;
+
+                            try {
+                              final updatedTransactions =
+                                  await _db.getSupplierTransactions(
+                                supplierId,
+                              );
+                              final updatedBalance =
+                                  await _db.getSupplierBalance(supplierId);
+
+                              setDialogState(() {
+                                transactions = updatedTransactions;
+                                currentBalance = updatedBalance;
+                              });
+
+                              await _loadData();
+                            } catch (e) {
+                              _message('به‌روزرسانی حساب ناموفق بود: $e');
+                            }
+                          },
+                          icon: const Icon(Icons.payment),
+                          label: const Text('پرداخت'),
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'گردش حساب',
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: () async {
-                          await _showPaymentDialog(supplier, balance);
-                          final updated = await _db.getSupplierTransactions(
-                            supplier['id'] as int,
-                          );
-                          final newBalance = await _db.getSupplierBalance(
-                            supplier['id'] as int,
-                          );
-                          setDialogState(() {
-                            transactions
-                              ..clear()
-                              ..addAll(updated);
-                          });
-                          setDialogState(() {});
-                          if (mounted) {
-                            await _loadData();
-                          }
-                        },
-                        icon: const Icon(Icons.payment),
-                        label: const Text('پرداخت'),
-                      ),
-                    ],
-                  ),
-                  const Divider(),
-                  Expanded(
-                    child: transactions.isEmpty
-                        ? const Center(child: Text('هنوز تراکنشی ثبت نشده'))
-                        : ListView.separated(
-                            itemCount: transactions.length,
-                            separatorBuilder: (_, __) => const Divider(height: 1),
-                            itemBuilder: (context, index) {
-                              final t = transactions[index];
-                              final isPurchase = t['type'] == 'purchase';
-                              final amount = (t['amount'] as num?)?.toInt() ?? 0;
-                              final method = t['paymentMethod']?.toString() ?? 'cash';
-                              final cheque = (t['chequeNumber'] ?? '').toString();
-                              final bank = (t['chequeBank'] ?? '').toString();
+                    const Divider(),
+                    Expanded(
+                      child: transactions.isEmpty
+                          ? const Center(
+                              child: Text('هنوز تراکنشی ثبت نشده'),
+                            )
+                          : ListView.separated(
+                              itemCount: transactions.length,
+                              separatorBuilder: (_, __) =>
+                                  const Divider(height: 1),
+                              itemBuilder: (context, index) {
+                                final t = transactions[index];
+                                final isPurchase = t['type'] == 'purchase';
+                                final amount =
+                                    (t['amount'] as num?)?.toInt() ?? 0;
+                                final method =
+                                    t['paymentMethod']?.toString() ?? 'cash';
+                                final cheque =
+                                    (t['chequeNumber'] ?? '').toString();
+                                final bank =
+                                    (t['chequeBank'] ?? '').toString();
 
-                              return ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: CircleAvatar(
-                                  backgroundColor: isPurchase
-                                      ? const Color(0xFFFFF0DF)
-                                      : _lightGreen,
-                                  child: Icon(
+                                return ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: CircleAvatar(
+                                    backgroundColor: isPurchase
+                                        ? const Color(0xFFFFF0DF)
+                                        : _lightGreen,
+                                    child: Icon(
+                                      isPurchase
+                                          ? Icons.shopping_cart_outlined
+                                          : Icons.payments_outlined,
+                                      color: isPurchase
+                                          ? Colors.orange.shade800
+                                          : _green,
+                                    ),
+                                  ),
+                                  title: Text(
                                     isPurchase
-                                        ? Icons.shopping_cart_outlined
-                                        : Icons.payments_outlined,
-                                    color: isPurchase
-                                        ? Colors.orange.shade800
-                                        : _green,
+                                        ? 'خرید / فاکتور'
+                                        : 'پرداخت',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
-                                ),
-                                title: Text(
-                                  isPurchase ? 'خرید / فاکتور' : 'پرداخت',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
+                                  subtitle: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        _date(
+                                          t['createdAt']?.toString(),
+                                        ),
+                                      ),
+                                      if ((t['description'] ?? '')
+                                          .toString()
+                                          .isNotEmpty)
+                                        Text(
+                                          t['description'].toString(),
+                                        ),
+                                      if (!isPurchase &&
+                                          method == 'cheque')
+                                        Text(
+                                          'چک: $cheque | بانک: $bank',
+                                        ),
+                                      if ((t['dueDate'] ?? '')
+                                          .toString()
+                                          .isNotEmpty)
+                                        Text(
+                                          'سررسید: ${_date(t['dueDate'].toString())}',
+                                        ),
+                                    ],
                                   ),
-                                ),
-                                subtitle: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(_date(t['createdAt']?.toString())),
-                                    if ((t['description'] ?? '')
-                                        .toString()
-                                        .isNotEmpty)
-                                      Text(t['description'].toString()),
-                                    if (!isPurchase && method == 'cheque')
-                                      Text('چک: $cheque | بانک: $bank'),
-                                    if ((t['dueDate'] ?? '')
-                                        .toString()
-                                        .isNotEmpty)
-                                      Text('سررسید: ${_date(t['dueDate'])}'),
-                                  ],
-                                ),
-                                trailing: Text(
-                                  '${isPurchase ? '+' : '-'}${_money(amount)}',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: isPurchase
-                                        ? Colors.orange.shade800
-                                        : _green,
+                                  trailing: Text(
+                                    '${isPurchase ? '+' : '-'}${_money(amount)}',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: isPurchase
+                                          ? Colors.orange.shade800
+                                          : _green,
+                                    ),
                                   ),
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-                ],
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('بستن'),
-              ),
-              TextButton.icon(
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                  _showSupplierForm(supplier: supplier);
-                },
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('ویرایش'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('بستن'),
+                ),
+                TextButton.icon(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                    _showSupplierForm(supplier: supplier);
+                  },
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('ویرایش'),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        _message('دریافت جزئیات تأمین‌کننده ناموفق بود: $e');
+      }
+    }
   }
 
   Future<void> _showPaymentDialog(
@@ -397,157 +510,214 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     final descriptionController = TextEditingController();
     final chequeController = TextEditingController();
     final bankController = TextEditingController();
+
     String method = 'cash';
     DateTime? dueDate;
     final formKey = GlobalKey<FormState>();
 
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('ثبت پرداخت به تأمین‌کننده'),
-          content: SizedBox(
-            width: 420,
-            child: Form(
-              key: formKey,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('بدهی فعلی: ${_money(balance)} تومان'),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: amountController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'مبلغ پرداخت (تومان)',
-                        border: OutlineInputBorder(),
+    try {
+      final saved = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('ثبت پرداخت به تأمین‌کننده'),
+            content: SizedBox(
+              width: 420,
+              child: Form(
+                key: formKey,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('بدهی فعلی: ${_money(balance)} تومان'),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: amountController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'مبلغ پرداخت (تومان)',
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (value) {
+                          final amount = _parseAmount(value ?? '');
+
+                          if (amount == null || amount <= 0) {
+                            return 'مبلغ معتبر وارد کنید';
+                          }
+
+                          if (amount > balance) {
+                            return 'پرداخت از بدهی بیشتر است';
+                          }
+
+                          return null;
+                        },
                       ),
-                      validator: (value) {
-                        final amount = int.tryParse(value ?? '');
-                        if (amount == null || amount <= 0) {
-                          return 'مبلغ معتبر وارد کنید';
-                        }
-                        if (amount > balance) {
-                          return 'پرداخت از بدهی بیشتر است';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      value: method,
-                      decoration: const InputDecoration(
-                        labelText: 'روش پرداخت',
-                        border: OutlineInputBorder(),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        value: method,
+                        decoration: const InputDecoration(
+                          labelText: 'روش پرداخت',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'cash',
+                            child: Text('نقدی'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'cheque',
+                            child: Text('چک'),
+                          ),
+                        ],
+                        onChanged: (value) {
+                          setDialogState(() {
+                            method = value ?? 'cash';
+                            if (method == 'cash') {
+                              dueDate = null;
+                              chequeController.clear();
+                              bankController.clear();
+                            }
+                          });
+                        },
                       ),
-                      items: const [
-                        DropdownMenuItem(value: 'cash', child: Text('نقدی')),
-                        DropdownMenuItem(value: 'cheque', child: Text('چک')),
+                      if (method == 'cheque') ...[
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: chequeController,
+                          decoration: const InputDecoration(
+                            labelText: 'شماره چک',
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (value) {
+                            if (method == 'cheque' &&
+                                (value == null ||
+                                    value.trim().isEmpty)) {
+                              return 'شماره چک را وارد کنید';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: bankController,
+                          decoration: const InputDecoration(
+                            labelText: 'نام بانک',
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (value) {
+                            if (method == 'cheque' &&
+                                (value == null ||
+                                    value.trim().isEmpty)) {
+                              return 'نام بانک را وارد کنید';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          icon: const Icon(
+                            Icons.calendar_month_outlined,
+                          ),
+                          label: Text(
+                            dueDate == null
+                                ? 'انتخاب تاریخ سررسید چک'
+                                : 'سررسید: ${_date(dueDate!.toIso8601String())}',
+                          ),
+                          onPressed: () async {
+                            final now = DateTime.now();
+                            final picked = await showDatePicker(
+                              context: dialogContext,
+                              initialDate: dueDate ?? now,
+                              firstDate: DateTime(now.year - 5),
+                              lastDate: DateTime(now.year + 10),
+                            );
+
+                            if (picked != null) {
+                              setDialogState(() => dueDate = picked);
+                            }
+                          },
+                        ),
                       ],
-                      onChanged: (value) =>
-                          setDialogState(() => method = value ?? 'cash',
-                    ),
-                    if (method == 'cheque') ...[
                       const SizedBox(height: 12),
                       TextFormField(
-                        controller: chequeController,
+                        controller: descriptionController,
+                        maxLines: 2,
                         decoration: const InputDecoration(
-                          labelText: 'شماره چک',
+                          labelText: 'توضیحات (اختیاری)',
                           border: OutlineInputBorder(),
                         ),
-                        validator: (value) {
-                          if (method == 'cheque' &&
-                              (value == null || value.trim().isEmpty)) {
-                            return 'شماره چک را وارد کنید';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: bankController,
-                        decoration: const InputDecoration(
-                          labelText: 'نام بانک',
-                          border: OutlineInputBorder(),
-                        ),
-                        validator: (value) {
-                          if (method == 'cheque' &&
-                              (value == null || value.trim().isEmpty)) {
-                            return 'نام بانک را وارد کنید';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.calendar_month_outlined),
-                        label: Text(
-                          dueDate == null
-                              ? 'انتخاب تاریخ سررسید چک'
-                              : 'سررسید: ${_date(dueDate!.toIso8601String())}',
-                        ),
-                        onPressed: () async {
-                          final picked = await showDatePicker(
-                            context: dialogContext,
-                            initialDate: dueDate ?? DateTime.now(),
-                            firstDate: DateTime(2020),
-                            lastDate: DateTime(2100),
-                          );
-                          if (picked != null) {
-                            setDialogState(() => dueDate = picked);
-                          }
-                        },
                       ),
                     ],
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: descriptionController,
-                      decoration: const InputDecoration(
-                        labelText: 'توضیحات (اختیاری)',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('لغو'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (formKey.currentState!.validate()) {
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('لغو'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  if (!formKey.currentState!.validate()) return;
+
                   if (method == 'cheque' && dueDate == null) {
                     ScaffoldMessenger.of(dialogContext).showSnackBar(
-                      const SnackBar(content: Text('سررسید چک را انتخاب کنید')),
+                      const SnackBar(
+                        content: Text('سررسید چک را انتخاب کنید'),
+                      ),
                     );
                     return;
                   }
-                  Navigator.pop(dialogContext, true);
-                }
-              },
-              child: const Text('ثبت پرداخت'),
-            ),
-          ],
-        ),
-      ),
-    );
 
-    if (saved == true) {
-      final amount = int.parse(amountController.text.trim());
+                  Navigator.pop(dialogContext, true);
+                },
+                child: const Text('ثبت پرداخت'),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      if (saved != true || !mounted) return;
+
+      final amount = _parseAmount(amountController.text);
+
+      if (amount == null || amount <= 0) {
+        _message('مبلغ پرداخت معتبر نیست');
+        return;
+      }
+
+      // بررسی مجدد بدهی، چون ممکن است در این فاصله تغییر کرده باشد.
+      final supplierId = (supplier['id'] as num).toInt();
+      final freshBalance = await _db.getSupplierBalance(supplierId);
+
+      if (!mounted) return;
+
+      if (freshBalance <= 0 || amount > freshBalance) {
+        _message(
+          'مانده حساب تغییر کرده است. مبلغ پرداخت را دوباره بررسی کنید.',
+        );
+        await _loadData();
+        return;
+      }
+
       final data = <String, dynamic>{
-        'supplierId': supplier['id'],
+        'supplierId': supplierId,
         'type': 'payment',
         'amount': amount,
-        'description': descriptionController.text.trim(),
+        'description': descriptionController.text.trim().isEmpty
+            ? 'پرداخت بدهی تأمین‌کننده'
+            : descriptionController.text.trim(),
         'paymentMethod': method,
-        'chequeNumber': method == 'cheque' ? chequeController.text.trim() : null,
-        'chequeBank': method == 'cheque' ? bankController.text.trim() : null,
-        'dueDate': dueDate?.toIso8601String(),
+        'chequeNumber':
+            method == 'cheque' ? chequeController.text.trim() : null,
+        'chequeBank':
+            method == 'cheque' ? bankController.text.trim() : null,
+        'dueDate': method == 'cheque'
+            ? dueDate!.toIso8601String()
+            : null,
+        'invoiceId': null,
         'createdAt': DateTime.now().toIso8601String(),
       };
 
@@ -557,43 +727,53 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
       } catch (e) {
         _message('ثبت پرداخت ناموفق بود: $e');
       }
+    } finally {
+      amountController.dispose();
+      descriptionController.dispose();
+      chequeController.dispose();
+      bankController.dispose();
     }
-
-    amountController.dispose();
-    descriptionController.dispose();
-    chequeController.dispose();
-    bankController.dispose();
   }
 
-  Future<void> _deactivateSupplier(Map<String, dynamic> supplier) async {
-    final balance = await _db.getSupplierBalance(supplier['id'] as int);
-    if (balance != 0) {
-      _message('ابتدا حساب تأمین‌کننده را تسویه کنید');
-      return;
-    }
+  Future<void> _deactivateSupplier(
+    Map<String, dynamic> supplier,
+  ) async {
+    try {
+      final supplierId = (supplier['id'] as num).toInt();
+      final balance = await _db.getSupplierBalance(supplierId);
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('غیرفعال‌سازی تأمین‌کننده'),
-        content: Text('آیا ${supplier['name']} غیرفعال شود؟'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('لغو'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('غیرفعال کن'),
-          ),
-        ],
-      ),
-    );
+      if (!mounted) return;
 
-    if (confirmed == true) {
-      await _db.deleteSupplier(supplier['id'] as int);
+      if (balance != 0) {
+        _message('ابتدا حساب تأمین‌کننده را تسویه کنید');
+        return;
+      }
+
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('غیرفعال‌سازی تأمین‌کننده'),
+          content: Text('آیا ${supplier['name']} غیرفعال شود؟'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('لغو'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('غیرفعال کن'),
+            ),
+          ],
+        ),
+      );
+
+      if (confirmed != true || !mounted) return;
+
+      await _db.deleteSupplier(supplierId);
       await _loadData();
       _message('تأمین‌کننده غیرفعال شد');
+    } catch (e) {
+      _message('غیرفعال‌سازی انجام نشد: $e');
     }
   }
 
@@ -604,7 +784,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
         title: const Text('تأمین‌کنندگان'),
         actions: [
           IconButton(
-            onPressed: _loadData,
+            onPressed: _loading ? null : _loadData,
             icon: const Icon(Icons.refresh),
             tooltip: 'به‌روزرسانی',
           ),
@@ -618,7 +798,17 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
       body: RefreshIndicator(
         onRefresh: _loadData,
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const ListView(
+                physics: AlwaysScrollableScrollPhysics(),
+                children: [
+                  SizedBox(
+                    height: 300,
+                    child: Center(
+                      child: CircularProgressIndicator(),
+                    ),
+                  ),
+                ],
+              )
             : Column(
                 children: [
                   Padding(
@@ -633,13 +823,18 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                         children: [
                           const CircleAvatar(
                             backgroundColor: Colors.white,
-                            child: Icon(Icons.account_balance_wallet, color: _green),
+                            child: Icon(
+                              Icons.account_balance_wallet,
+                              color: _green,
+                            ),
                           ),
                           const SizedBox(width: 12),
                           const Expanded(
                             child: Text(
                               'مجموع بدهی به تأمین‌کنندگان',
-                              style: TextStyle(fontWeight: FontWeight.w600),
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                           Text(
@@ -687,11 +882,18 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                                 ),
                               ),
                               SizedBox(height: 12),
-                              Center(child: Text('تأمین‌کننده‌ای پیدا نشد')),
+                              Center(
+                                child: Text('تأمین‌کننده‌ای پیدا نشد'),
+                              ),
                             ],
                           )
                         : ListView.builder(
-                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 90),
+                            padding: const EdgeInsets.fromLTRB(
+                              12,
+                              0,
+                              12,
+                              90,
+                            ),
                             itemCount: _suppliers.length,
                             itemBuilder: (context, index) {
                               final supplier = _suppliers[index];
@@ -701,8 +903,10 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                               return Card(
                                 margin: const EdgeInsets.only(bottom: 10),
                                 child: ListTile(
-                                  onTap: () => _showSupplierDetails(supplier),
-                                  contentPadding: const EdgeInsets.symmetric(
+                                  onTap: () =>
+                                      _showSupplierDetails(supplier),
+                                  contentPadding:
+                                      const EdgeInsets.symmetric(
                                     horizontal: 14,
                                     vertical: 6,
                                   ),
@@ -720,12 +924,15 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                                     ),
                                   ),
                                   subtitle: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       if ((supplier['phone'] ?? '')
                                           .toString()
                                           .isNotEmpty)
-                                        Text(supplier['phone'].toString()),
+                                        Text(
+                                          supplier['phone'].toString(),
+                                        ),
                                       const SizedBox(height: 4),
                                       Text(
                                         balance > 0
@@ -745,11 +952,16 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                                   trailing: PopupMenuButton<String>(
                                     onSelected: (value) {
                                       if (value == 'edit') {
-                                        _showSupplierForm(supplier: supplier);
+                                        _showSupplierForm(
+                                          supplier: supplier,
+                                        );
                                       } else if (value == 'deactivate') {
                                         _deactivateSupplier(supplier);
                                       } else if (value == 'payment') {
-                                        _showPaymentDialog(supplier, balance);
+                                        _showPaymentDialog(
+                                          supplier,
+                                          balance,
+                                        );
                                       }
                                     },
                                     itemBuilder: (context) => const [
