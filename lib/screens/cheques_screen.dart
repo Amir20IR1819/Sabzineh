@@ -1,0 +1,509 @@
+
+import 'package:flutter/material.dart';
+import '../data/cheque_repository.dart';
+
+class ChequesScreen extends StatefulWidget {
+  const ChequesScreen({super.key});
+
+  @override
+  State<ChequesScreen> createState() => _ChequesScreenState();
+}
+
+class _ChequesScreenState extends State<ChequesScreen> {
+  final _repository = ChequeRepository.instance;
+  final _searchController = TextEditingController();
+
+  List<Map<String, dynamic>> _cheques = [];
+  Map<String, int> _summary = {};
+
+  String _filter = '';
+  bool _loading = true;
+  int _requestToken = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadData() async {
+    final token = ++_requestToken;
+
+    if (mounted) {
+      setState(() => _loading = true);
+    }
+
+    try {
+      final results = await Future.wait([
+        _repository.getCheques(search: _searchController.text),
+        _repository.getChequeSummary(),
+      ]);
+
+      if (!mounted || token != _requestToken) return;
+
+      setState(() {
+        _cheques = results[0] as List<Map<String, dynamic>>;
+        _summary = results[1] as Map<String, int>;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted || token != _requestToken) return;
+      setState(() => _loading = false);
+      _message('خطا در دریافت چک‌ها: $e');
+    }
+  }
+
+  Future<void> _applyFilter(String status) async {
+    setState(() {
+      _filter = status;
+      _loading = true;
+    });
+
+    final token = ++_requestToken;
+
+    try {
+      final results = await Future.wait([
+        _repository.getCheques(
+          search: _searchController.text,
+          status: status.isEmpty ? null : status,
+        ),
+        _repository.getChequeSummary(),
+      ]);
+
+      if (!mounted || token != _requestToken) return;
+
+      setState(() {
+        _cheques = results[0] as List<Map<String, dynamic>>;
+        _summary = results[1] as Map<String, int>;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted || token != _requestToken) return;
+      setState(() => _loading = false);
+      _message('خطا در دریافت چک‌ها: $e');
+    }
+  }
+
+  void _message(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text)),
+    );
+  }
+
+  String _money(dynamic value) {
+    final amount = (value as num?)?.toInt() ?? 0;
+    final digits = amount.toString();
+    final buffer = StringBuffer();
+
+    for (int i = 0; i < digits.length; i++) {
+      buffer.write(digits[i]);
+      final remaining = digits.length - i - 1;
+      if (remaining > 0 && remaining % 3 == 0) {
+        buffer.write(',');
+      }
+    }
+
+    return buffer.toString();
+  }
+
+  String _date(dynamic value) {
+    if (value == null || value.toString().isEmpty) return 'بدون سررسید';
+
+    final text = value.toString();
+    if (text.length >= 10) {
+      return text.substring(0, 10);
+    }
+    return text;
+  }
+
+  bool _isOverdue(Map<String, dynamic> cheque) {
+    if (cheque['chequeStatus'] != ChequeRepository.pending) return false;
+
+    final due = cheque['dueDate']?.toString();
+    if (due == null || due.length < 10) return false;
+
+    final dueDate = DateTime.tryParse(due.substring(0, 10));
+    if (dueDate == null) return false;
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    return dueDate.isBefore(today);
+  }
+
+  String _statusLabel(String status) {
+    switch (status) {
+      case ChequeRepository.pending:
+        return 'در انتظار';
+      case ChequeRepository.cleared:
+        return 'وصول‌شده';
+      case ChequeRepository.returned:
+        return 'برگشتی';
+      default:
+        return 'نامشخص';
+    }
+  }
+
+  Color _statusColor(String status) {
+    switch (status) {
+      case ChequeRepository.pending:
+        return Colors.orange;
+      case ChequeRepository.cleared:
+        return Colors.green;
+      case ChequeRepository.returned:
+        return Colors.red;
+      default:
+        return Colors.grey;
+    }
+  }
+
+  Future<void> _changeStatus(Map<String, dynamic> cheque) async {
+    String selectedStatus =
+        cheque['chequeStatus']?.toString() ?? ChequeRepository.pending;
+    final noteController = TextEditingController(
+      text: cheque['chequeStatusNote']?.toString() ?? '',
+    );
+
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('تغییر وضعیت چک'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DropdownButtonFormField<String>(
+                      value: selectedStatus,
+                      decoration: const InputDecoration(
+                        labelText: 'وضعیت چک',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: ChequeRepository.pending,
+                          child: Text('در انتظار'),
+                        ),
+                        DropdownMenuItem(
+                          value: ChequeRepository.cleared,
+                          child: Text('وصول‌شده'),
+                        ),
+                        DropdownMenuItem(
+                          value: ChequeRepository.returned,
+                          child: Text('برگشتی'),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setDialogState(() => selectedStatus = value);
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: noteController,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'توضیحات',
+                        hintText: 'توضیح تغییر وضعیت (اختیاری)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('لغو'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext, {
+                      'status': selectedStatus,
+                      'note': noteController.text.trim(),
+                    });
+                  },
+                  child: const Text('ثبت'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    noteController.dispose();
+
+    if (result == null || !mounted) return;
+
+    try {
+      await _repository.updateChequeStatus(
+        transactionId: (cheque['id'] as num).toInt(),
+        status: result['status']!,
+        note: result['note'] ?? '',
+      );
+
+      if (!mounted) return;
+      _message('وضعیت چک به‌روزرسانی شد.');
+      await _applyFilter(_filter);
+    } catch (e) {
+      _message('خطا در تغییر وضعیت: $e');
+    }
+  }
+
+  Widget _summaryCard(String title, int amount, Color color, IconData icon) {
+    return Expanded(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            children: [
+              Icon(icon, color: color, size: 25),
+              const SizedBox(height: 8),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 5),
+              FittedBox(
+                child: Text(
+                  '${_money(amount)} تومان',
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _filterChip(String title, String value) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 8),
+      child: ChoiceChip(
+        label: Text(title),
+        selected: _filter == value,
+        onSelected: (_) => _applyFilter(value),
+      ),
+    );
+  }
+
+  Widget _chequeCard(Map<String, dynamic> cheque) {
+    final status = cheque['chequeStatus']?.toString() ??
+        ChequeRepository.pending;
+    final overdue = _isOverdue(cheque);
+    final color = overdue ? Colors.red : _statusColor(status);
+
+    final supplierName = cheque['supplierName']?.toString() ?? 'تأمین‌کننده';
+    final chequeNumber = cheque['chequeNumber']?.toString();
+    final bank = cheque['chequeBank']?.toString();
+    final note = cheque['chequeStatusNote']?.toString() ?? '';
+    final amount = (cheque['amount'] as num?)?.toInt() ?? 0;
+
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    supplierName,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: color.withAlpha(28),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    overdue ? 'سررسید گذشته' : _statusLabel(status),
+                    style: TextStyle(
+                      color: color,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              '${_money(amount)} تومان',
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+                color: Colors.green,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _infoRow('شماره چک', chequeNumber?.isNotEmpty == true
+                ? chequeNumber!
+                : 'ثبت نشده'),
+            _infoRow('بانک', bank?.isNotEmpty == true ? bank! : 'ثبت نشده'),
+            _infoRow('سررسید', _date(cheque['dueDate'])),
+            if (note.isNotEmpty) _infoRow('توضیحات', note),
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: OutlinedButton.icon(
+                onPressed: () => _changeStatus(cheque),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('تغییر وضعیت'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _infoRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 85,
+            child: Text(
+              label,
+              style: const TextStyle(color: Colors.grey, fontSize: 13),
+            ),
+          ),
+          Expanded(
+            child: Text(value, style: const TextStyle(fontSize: 13)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pending = _summary[ChequeRepository.pending] ?? 0;
+    final cleared = _summary[ChequeRepository.cleared] ?? 0;
+    final returned = _summary[ChequeRepository.returned] ?? 0;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('مدیریت چک‌ها'),
+        actions: [
+          IconButton(
+            onPressed: _loadData,
+            icon: const Icon(Icons.refresh),
+            tooltip: 'بروزرسانی',
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: TextField(
+              controller: _searchController,
+              textDirection: TextDirection.rtl,
+              onSubmitted: (_) => _applyFilter(_filter),
+              decoration: InputDecoration(
+                hintText: 'جستجوی شماره چک، بانک یا توضیحات',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(
+                  onPressed: () {
+                    _searchController.clear();
+                    _applyFilter(_filter);
+                  },
+                  icon: const Icon(Icons.clear),
+                ),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              _summaryCard(
+                'در انتظار',
+                pending,
+                Colors.orange,
+                Icons.pending_actions,
+              ),
+              _summaryCard(
+                'وصول‌شده',
+                cleared,
+                Colors.green,
+                Icons.check_circle_outline,
+              ),
+              _summaryCard(
+                'برگشتی',
+                returned,
+                Colors.red,
+                Icons.error_outline,
+              ),
+            ],
+          ),
+          SizedBox(
+            height: 48,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              children: [
+                _filterChip('همه', ''),
+                _filterChip('در انتظار', ChequeRepository.pending),
+                _filterChip('وصول‌شده', ChequeRepository.cleared),
+                _filterChip('برگشتی', ChequeRepository.returned),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _cheques.isEmpty
+                    ? RefreshIndicator(
+                        onRefresh: _loadData,
+                        child: ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: const [
+                            SizedBox(height: 150),
+                            Center(child: Text('چکی یافت نشد.')),
+                          ],
+                        ),
+                      )
+                    : RefreshIndicator(
+                        onRefresh: () => _applyFilter(_filter),
+                        child: ListView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          itemCount: _cheques.length,
+                          itemBuilder: (context, index) =>
+                              _chequeCard(_cheques[index]),
+                        ),
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+}
