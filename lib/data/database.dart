@@ -79,10 +79,10 @@ class AppDatabase {
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS settings (
-        key TEXT PRIMARYPRIMARY KEY,
+        key TEXT PRIMARY KEY,
         value TEXT NOT NULL
       )
-    '''.replace('PRIMARYPRIMARYKEY', 'PRIMARY KEY'));
+    ''');
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS price_history (
@@ -509,23 +509,64 @@ class AppDatabase {
   ) async {
     final db = await database;
 
+    if (items.isEmpty) {
+      throw ArgumentError('فاکتور فروش باید حداقل یک کالا داشته باشد.');
+    }
+
     return db.transaction((txn) async {
       final saleId = await txn.insert('sales', sale);
+      final now = DateTime.now().toIso8601String();
 
       for (final item in items) {
         final itemData = Map<String, dynamic>.from(item);
         itemData['saleId'] = saleId;
         itemData.remove('id');
+
+        final quantity = (item['quantity'] as num?)?.toDouble() ?? 0;
+        final productId = item['productId'];
+        final unitPrice = (item['unitPrice'] as num?)?.toInt() ?? 0;
+        final discount = (item['discount'] as num?)?.toInt() ?? 0;
+
+        if (!quantity.isFinite ||
+            quantity <= 0 ||
+            unitPrice < 0 ||
+            discount < 0) {
+          throw ArgumentError('مقدار یا قیمت کالا در فروش معتبر نیست.');
+        }
+
         await txn.insert('sale_items', itemData);
 
-        final productId = item['productId'];
-        final quantity = (item['quantity'] as num?)?.toDouble() ?? 0;
-
-        if (productId != null && quantity > 0) {
-          await txn.rawUpdate(
-            'UPDATE products SET stock = stock - ?, updatedAt = ? WHERE id = ?',
-            [quantity, DateTime.now().toIso8601String(), productId],
+        if (productId != null) {
+          final product = await txn.query(
+            'products',
+            columns: ['id', 'stock', 'isActive'],
+            where: 'id = ?',
+            whereArgs: [productId],
+            limit: 1,
           );
+
+          if (product.isEmpty || (product.first['isActive'] as int) != 1) {
+            throw ArgumentError('کالای فروش وجود ندارد یا غیرفعال است.');
+          }
+
+          final stock = (product.first['stock'] as num?)?.toDouble() ?? 0;
+
+          if (stock < quantity) {
+            throw ArgumentError('موجودی کالا برای این فروش کافی نیست.');
+          }
+
+          final updateCount = await txn.rawUpdate(
+            '''
+            UPDATE products
+            SET stock = stock - ?, updatedAt = ?
+            WHERE id = ? AND stock >= ?
+            ''',
+            [quantity, now, productId, quantity],
+          );
+
+          if (updateCount != 1) {
+            throw ArgumentError('کاهش موجودی انجام نشد؛ موجودی کالا را بررسی کنید.');
+          }
         }
       }
 
@@ -864,9 +905,73 @@ class AppDatabase {
     );
   }
 
+  /// ثبت تراکنش تأمین‌کننده.
+  /// پرداخت بیش از بدهی در سطح دیتابیس جلوگیری می‌شود.
   Future<int> addSupplierTransaction(Map<String, dynamic> data) async {
     final db = await database;
-    return db.insert('supplier_transactions', data);
+
+    final type = data['type']?.toString();
+    final amount = (data['amount'] as num?)?.toInt() ?? 0;
+    final supplierId = data['supplierId'] as int?;
+
+    if (supplierId == null) {
+      throw ArgumentError('تأمین‌کننده مشخص نشده است.');
+    }
+
+    if (amount <= 0) {
+      throw ArgumentError('مبلغ تراکنش باید بیشتر از صفر باشد.');
+    }
+
+    if (type != 'purchase' && type != 'payment') {
+      throw ArgumentError('نوع تراکنش تأمین‌کننده معتبر نیست.');
+    }
+
+    return db.transaction((txn) async {
+      final supplier = await txn.query(
+        'suppliers',
+        columns: ['id'],
+        where: 'id = ?',
+        whereArgs: [supplierId],
+        limit: 1,
+      );
+
+      if (supplier.isEmpty) {
+        throw ArgumentError('تأمین‌کننده وجود ندارد.');
+      }
+
+      if (type == 'payment') {
+        final balanceRows = await txn.rawQuery('''
+          SELECT COALESCE(SUM(
+            CASE
+              WHEN type = 'purchase' THEN amount
+              WHEN type = 'payment' THEN -amount
+              ELSE 0
+            END
+          ), 0) AS balance
+          FROM supplier_transactions
+          WHERE supplierId = ?
+        ''', [supplierId]);
+
+        final balance =
+            (balanceRows.first['balance'] as num?)?.toInt() ?? 0;
+
+        if (balance <= 0) {
+          throw ArgumentError('این تأمین‌کننده بدهی ندارد و امکان ثبت پرداخت نیست.');
+        }
+
+        if (amount > balance) {
+          throw ArgumentError(
+            'مبلغ پرداخت از بدهی تأمین‌کننده بیشتر است. '
+            'مانده بدهی: $balance تومان',
+          );
+        }
+      }
+
+      final transactionData = Map<String, dynamic>.from(data);
+      transactionData['createdAt'] ??= DateTime.now().toIso8601String();
+
+      return txn.insert('supplier_transactions', transactionData);
+    });
   }
 
   Future<int> getSupplierBalance(int supplierId) async {
@@ -933,12 +1038,66 @@ class AppDatabase {
     }
 
     return db.transaction((txn) async {
+      final invoiceNumber = invoice['invoiceNumber']?.toString().trim() ?? '';
+      final subtotal = (invoice['subtotal'] as num?)?.toInt() ?? 0;
+      final discount = (invoice['discount'] as num?)?.toInt() ?? 0;
       final total = (invoice['total'] as num?)?.toInt() ?? 0;
       final paid = (invoice['paidAmount'] as num?)?.toInt() ?? 0;
       final supplierId = invoice['supplierId'] as int?;
 
-      if (total < 0 || paid < 0 || paid > total) {
-        throw ArgumentError('مبلغ فاکتور یا پرداخت معتبر نیست.');
+      if (invoiceNumber.isEmpty) {
+        throw ArgumentError('شماره فاکتور خرید وارد نشده است.');
+      }
+
+      if (subtotal < 0 || discount < 0 || total < 0 || paid < 0) {
+        throw ArgumentError('مبالغ فاکتور نمی‌توانند منفی باشند.');
+      }
+
+      if (discount > subtotal) {
+        throw ArgumentError('تخفیف نمی‌تواند بیشتر از مبلغ فاکتور باشد.');
+      }
+
+      if (total != subtotal - discount) {
+        throw ArgumentError('مبلغ نهایی فاکتور با تخفیف مطابقت ندارد.');
+      }
+
+      if (paid > total) {
+        throw ArgumentError('مبلغ پرداختی نمی‌تواند بیشتر از مبلغ فاکتور باشد.');
+      }
+
+      // بررسی مجموع اقلام فاکتور
+      var calculatedSubtotal = 0;
+
+      for (final rawItem in items) {
+        final quantity = (rawItem['quantity'] as num?)?.toDouble() ?? 0;
+        final price =
+            (rawItem['unitPurchasePrice'] as num?)?.toInt() ?? 0;
+
+        if (!quantity.isFinite || quantity <= 0 || price < 0) {
+          throw ArgumentError('مقدار یا قیمت کالا در فاکتور معتبر نیست.');
+        }
+
+        final lineTotal = (quantity * price).round();
+        calculatedSubtotal += lineTotal;
+      }
+
+      if (calculatedSubtotal != subtotal) {
+        throw ArgumentError(
+          'جمع اقلام فاکتور ($calculatedSubtotal) با مبلغ ثبت‌شده ($subtotal) برابر نیست.',
+        );
+      }
+
+      if (supplierId != null) {
+        final supplier = await txn.query(
+          'suppliers',
+          where: 'id = ? AND isActive = 1',
+          whereArgs: [supplierId],
+          limit: 1,
+        );
+
+        if (supplier.isEmpty) {
+          throw ArgumentError('تأمین‌کننده انتخاب‌شده وجود ندارد یا غیرفعال است.');
+        }
       }
 
       final invoiceData = Map<String, dynamic>.from(invoice)
@@ -956,12 +1115,7 @@ class AppDatabase {
         final quantity = (item['quantity'] as num?)?.toDouble() ?? 0;
         final price =
             (item['unitPurchasePrice'] as num?)?.toInt() ?? 0;
-        final lineTotal = (item['lineTotal'] as num?)?.toInt() ??
-            (quantity * price).round();
-
-        if (quantity <= 0 || price < 0 || lineTotal < 0) {
-          throw ArgumentError('مقدار یا قیمت کالا در فاکتور معتبر نیست.');
-        }
+        final lineTotal = (quantity * price).round();
 
         item
           ..remove('id')
@@ -993,23 +1147,12 @@ class AppDatabase {
       }
 
       if (supplierId != null) {
-        final supplier = await txn.query(
-          'suppliers',
-          where: 'id = ?',
-          whereArgs: [supplierId],
-          limit: 1,
-        );
-
-        if (supplier.isEmpty) {
-          throw ArgumentError('تأمین‌کننده انتخاب‌شده وجود ندارد.');
-        }
-
+        // ثبت بدهی فاکتور خرید
         await txn.insert('supplier_transactions', {
           'supplierId': supplierId,
           'type': 'purchase',
           'amount': total,
-          'description':
-              'فاکتور خرید ${invoice['invoiceNumber'] ?? ''}',
+          'description': 'فاکتور خرید $invoiceNumber',
           'dueDate': null,
           'paymentMethod': 'invoice',
           'chequeNumber': null,
@@ -1018,13 +1161,13 @@ class AppDatabase {
           'createdAt': now,
         });
 
+        // پرداخت همزمان با فاکتور
         if (paid > 0) {
           await txn.insert('supplier_transactions', {
             'supplierId': supplierId,
             'type': 'payment',
             'amount': paid,
-            'description':
-                'پرداخت هنگام ثبت فاکتور ${invoice['invoiceNumber'] ?? ''}',
+            'description': 'پرداخت هنگام ثبت فاکتور $invoiceNumber',
             'dueDate': invoice['paymentDueDate'],
             'paymentMethod': invoice['paymentMethod'] ?? 'cash',
             'chequeNumber': invoice['chequeNumber'],
