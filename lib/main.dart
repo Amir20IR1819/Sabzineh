@@ -13,6 +13,7 @@ import 'screens/expenses_screen.dart';
 import 'screens/suppliers_screen.dart';
 import 'screens/supplier_payments_screen.dart';
 import 'screens/purchases_screen.dart';
+import 'screens/cheques_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -248,6 +249,13 @@ class MoreScreen extends StatelessWidget {
         color: Color(0xFF00897B),
         pageType: 'supplierPayments',
       ),
+      _MoreModule(
+        title: 'مدیریت چک‌ها',
+        description: 'پیگیری چک‌ها، سررسیدها، وصول و برگشتی',
+        icon: Icons.receipt_long,
+        color: Color(0xFFAD6500),
+        pageType: 'cheques',
+      ),
     ];
 
     return Directionality(
@@ -328,6 +336,12 @@ class MoreScreen extends StatelessWidget {
                           _openPage(
                             context,
                             const SupplierPaymentsScreen(),
+                          );
+                          break;
+                        case 'cheques':
+                          _openPage(
+                            context,
+                            const ChequesScreen(),
                           );
                           break;
                       }
