@@ -1,4 +1,3 @@
-
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -83,10 +82,10 @@ class AppDatabase {
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS settings (
-        key TEXT PRIMARY KEY,
+        key TEXT PRIMARYPRIMARY KEY,
         value TEXT NOT NULL
       )
-    ''');
+    '''.replace('PRIMARYPRIMARY', 'PRIMARY'));
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS price_history (
@@ -116,7 +115,7 @@ class AppDatabase {
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS sale_items (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id INTEGER PRIMARY PRIMARY KEY AUTOINCREMENT,
         saleId INTEGER NOT NULL,
         productId INTEGER,
         productName TEXT NOT NULL,
@@ -127,7 +126,7 @@ class AppDatabase {
         isWeighted INTEGER NOT NULL DEFAULT 0,
         FOREIGN KEY(saleId) REFERENCES sales(id) ON DELETE CASCADE
       )
-    ''');
+    '''.replace('PRIMARY PRIMARY', 'PRIMARY'));
 
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_products_name ON products(name)',
@@ -165,7 +164,7 @@ class AppDatabase {
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS customer_transactions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id INTEGER PRIMARY PRIMARY KEY AUTOINCREMENT,
         customerId INTEGER NOT NULL,
         type TEXT NOT NULL,
         amount INTEGER NOT NULL,
@@ -174,7 +173,7 @@ class AppDatabase {
         createdAt TEXT NOT NULL,
         FOREIGN KEY(customerId) REFERENCES customers(id) ON DELETE CASCADE
       )
-    ''');
+    '''.replace('PRIMARY PRIMARY', 'PRIMARY'));
 
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_customers_name ON customers(name)',
@@ -596,7 +595,9 @@ class AppDatabase {
           );
 
           if (updateCount != 1) {
-            throw ArgumentError('کاهش موجودی انجام نشد؛ موجودی کالا را بررسی کنید.');
+            throw ArgumentError(
+              'کاهش موجودی انجام نشد؛ موجودی کالا را بررسی کنید.',
+            );
           }
         }
       }
@@ -957,6 +958,12 @@ class AppDatabase {
       throw ArgumentError('نوع تراکنش تأمین‌کننده معتبر نیست.');
     }
 
+    if (type == 'payment' &&
+        paymentMethod != 'cash' &&
+        paymentMethod != 'cheque') {
+      throw ArgumentError('روش پرداخت معتبر نیست.');
+    }
+
     return db.transaction((txn) async {
       final supplier = await txn.query(
         'suppliers',
@@ -1020,9 +1027,12 @@ class AppDatabase {
       final transactionData = Map<String, dynamic>.from(data);
       transactionData['createdAt'] ??= DateTime.now().toIso8601String();
 
-      if (transactionData['type'] == 'payment' &&
-          paymentMethod == 'cheque') {
+      // برای پرداخت نقدی chequeStatus را ارسال نکن؛
+      // از NULL شدن ستون NOT NULL جلوگیری می‌شود.
+      if (type == 'payment' && paymentMethod == 'cheque') {
         transactionData['chequeStatus'] ??= 'pending';
+      } else {
+        transactionData.remove('chequeStatus');
       }
 
       return txn.insert('supplier_transactions', transactionData);
@@ -1166,7 +1176,9 @@ class AppDatabase {
         );
 
         if (supplier.isEmpty) {
-          throw ArgumentError('تأمین‌کننده انتخاب‌شده وجود ندارد یا غیرفعال است.');
+          throw ArgumentError(
+            'تأمین‌کننده انتخاب‌شده وجود ندارد یا غیرفعال است.',
+          );
         }
 
         // چک‌های قبلی در انتظار وصول
@@ -1202,8 +1214,12 @@ class AppDatabase {
             (balanceRows.first['balance'] as num?)?.toInt() ?? 0;
 
         // پرداخت نقدی بدهی را کاهش می‌دهد.
-        // پرداخت چکی فعلاً بدهی را کم نمی‌کند اما تعهد آن لحاظ می‌شود.
-        final availableAfterInvoice = currentBalance + total - paid - pending;
+        // چک پرداختی تعهد است و تا وصول، بدهی را کاهش نمی‌دهد.
+        final cashPaid = paymentMethod == 'cash' ? paid : 0;
+        final newPendingCheque = paymentMethod == 'cheque' ? paid : 0;
+
+        final availableAfterInvoice =
+            currentBalance + total - cashPaid - pending - newPendingCheque;
 
         if (availableAfterInvoice < 0) {
           throw ArgumentError(
@@ -1276,19 +1292,32 @@ class AppDatabase {
 
         // پرداخت همزمان با فاکتور
         if (paid > 0) {
-          await txn.insert('supplier_transactions', {
+          final paymentData = <String, dynamic>{
             'supplierId': supplierId,
             'type': 'payment',
             'amount': paid,
             'description': 'پرداخت هنگام ثبت فاکتور $invoiceNumber',
-            'dueDate': invoice['paymentDueDate'],
+            'dueDate': paymentMethod == 'cheque'
+                ? invoice['paymentDueDate']
+                : null,
             'paymentMethod': paymentMethod,
-            'chequeNumber': invoice['chequeNumber'],
-            'chequeBank': invoice['chequeBank'],
-            'chequeStatus': paymentMethod == 'cheque' ? 'pending' : null,
+            'chequeNumber': paymentMethod == 'cheque'
+                ? invoice['chequeNumber']
+                : null,
+            'chequeBank': paymentMethod == 'cheque'
+                ? invoice['chequeBank']
+                : null,
             'invoiceId': invoiceId,
             'createdAt': now,
-          });
+          };
+
+          // وضعیت چک فقط برای پرداخت چکی ثبت می‌شود.
+          // برای پرداخت نقدی مقدار null ارسال نمی‌کنیم.
+          if (paymentMethod == 'cheque') {
+            paymentData['chequeStatus'] = 'pending';
+          }
+
+          await txn.insert('supplier_transactions', paymentData);
         }
       }
 
