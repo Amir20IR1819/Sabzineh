@@ -37,17 +37,29 @@ class AppDatabase {
         await _createDefaultSettings(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
-        if (oldVersion < 2) await _createCustomerTables(db);
-        if (oldVersion < 3) await _createExpenseTable(db);
-        if (oldVersion < 4) await _createSupplierTables(db);
+        if (oldVersion < 2) {
+          await _createCustomerTables(db);
+        }
+
+        if (oldVersion < 3) {
+          await _createExpenseTable(db);
+        }
+
+        if (oldVersion < 4) {
+          await _createSupplierTables(db);
+        }
+
         if (oldVersion < 5) {
           await _createSupplierTables(db);
           await _ensureSupplierInvoiceColumn(db);
           await _createPurchaseTables(db);
         }
+
         if (oldVersion < 6) {
           await _ensureChequeColumns(db);
         }
+
+        await _createDefaultSettings(db);
       },
     );
 
@@ -259,7 +271,10 @@ class AppDatabase {
   }
 
   Future<void> _ensureSupplierInvoiceColumn(Database db) async {
-    final columns = await db.rawQuery('PRAGMA table_info(supplier_transactions)');
+    final columns = await db.rawQuery(
+      'PRAGMA table_info(supplier_transactions)',
+    );
+
     final hasInvoiceId = columns.any(
       (column) => column['name'] == 'invoiceId',
     );
@@ -271,26 +286,31 @@ class AppDatabase {
     }
   }
 
-  /// افزودن ستون‌های وضعیت چک به دیتابیس‌های قبلی، بدون حذف اطلاعات.
   Future<void> _ensureChequeColumns(Database db) async {
-    final columns = await db.rawQuery('PRAGMA table_info(supplier_transactions)');
+    final columns = await db.rawQuery(
+      'PRAGMA table_info(supplier_transactions)',
+    );
+
     final columnNames = columns.map((column) => column['name']).toSet();
 
     if (!columnNames.contains('chequeStatus')) {
       await db.execute(
-        "ALTER TABLE supplier_transactions ADD COLUMN chequeStatus TEXT NOT NULL DEFAULT 'pending'",
+        "ALTER TABLE supplier_transactions "
+        "ADD COLUMN chequeStatus TEXT NOT NULL DEFAULT 'pending'",
       );
     }
 
     if (!columnNames.contains('chequeStatusUpdatedAt')) {
       await db.execute(
-        'ALTER TABLE supplier_transactions ADD COLUMN chequeStatusUpdatedAt TEXT',
+        'ALTER TABLE supplier_transactions '
+        'ADD COLUMN chequeStatusUpdatedAt TEXT',
       );
     }
 
     if (!columnNames.contains('chequeStatusNote')) {
       await db.execute(
-        "ALTER TABLE supplier_transactions ADD COLUMN chequeStatusNote TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE supplier_transactions "
+        "ADD COLUMN chequeStatusNote TEXT NOT NULL DEFAULT ''",
       );
     }
   }
@@ -358,7 +378,8 @@ class AppDatabase {
       );
     }
   }
-    // =========================================================
+
+  // =========================================================
   // PRODUCTS
   // =========================================================
 
@@ -441,6 +462,7 @@ class AppDatabase {
       whereArgs: [id],
       limit: 1,
     );
+
     return rows.isEmpty ? null : rows.first;
   }
 
@@ -452,6 +474,7 @@ class AppDatabase {
       whereArgs: [barcode],
       limit: 1,
     );
+
     return rows.isEmpty ? null : rows.first;
   }
 
@@ -460,6 +483,7 @@ class AppDatabase {
     final rows = await db.rawQuery(
       'SELECT COUNT(*) AS total FROM products WHERE isActive = 1',
     );
+
     return Sqflite.firstIntValue(rows) ?? 0;
   }
 
@@ -470,6 +494,7 @@ class AppDatabase {
       FROM products
       WHERE isActive = 1
     ''');
+
     return (rows.first['total'] as num?)?.round() ?? 0;
   }
 
@@ -508,6 +533,7 @@ class AppDatabase {
       whereArgs: [key],
       limit: 1,
     );
+
     return rows.isEmpty ? null : rows.first['value'] as String?;
   }
 
@@ -523,8 +549,10 @@ class AppDatabase {
   Future<Map<String, String>> getAllSettings() async {
     final db = await database;
     final rows = await db.query('settings');
+
     return {
-      for (final row in rows) row['key'] as String: row['value'] as String,
+      for (final row in rows)
+        row['key'] as String: row['value'] as String,
     };
   }
 
@@ -574,7 +602,11 @@ class AppDatabase {
             limit: 1,
           );
 
-          if (product.isEmpty || (product.first['isActive'] as int) != 1) {
+          final isActive = product.isEmpty
+              ? 0
+              : (product.first['isActive'] as num?)?.toInt() ?? 0;
+
+          if (product.isEmpty || isActive != 1) {
             throw ArgumentError('کالای فروش وجود ندارد یا غیرفعال است.');
           }
 
@@ -612,7 +644,11 @@ class AppDatabase {
     final db = await database;
 
     if (search.trim().isEmpty) {
-      return db.query('sales', orderBy: 'createdAt DESC', limit: limit);
+      return db.query(
+        'sales',
+        orderBy: 'createdAt DESC',
+        limit: limit,
+      );
     }
 
     return db.query(
@@ -632,6 +668,7 @@ class AppDatabase {
       whereArgs: [id],
       limit: 1,
     );
+
     return rows.isEmpty ? null : rows.first;
   }
 
@@ -684,27 +721,32 @@ class AppDatabase {
       );
     });
   }
-    Future<int> getSalesTotalToday() async {
+
+  Future<int> getSalesTotalToday() async {
     final db = await database;
     final today = DateTime.now().toIso8601String().substring(0, 10);
+
     final rows = await db.rawQuery(
-      'SELECT COALESCE(SUM(total), 0) AS total FROM sales WHERE createdAt LIKE ?',
+      'SELECT COALESCE(SUM(total), 0) AS total '
+      'FROM sales WHERE createdAt LIKE ?',
       ['$today%'],
     );
-    return Sqflite.firstIntValue(rows) ?? 0;
+
+    return (rows.first['total'] as num?)?.toInt() ?? 0;
   }
 
   Future<int> getSalesCountToday() async {
     final db = await database;
     final today = DateTime.now().toIso8601String().substring(0, 10);
+
     final rows = await db.rawQuery(
       'SELECT COUNT(*) AS total FROM sales WHERE createdAt LIKE ?',
       ['$today%'],
     );
+
     return Sqflite.firstIntValue(rows) ?? 0;
   }
-
-  // =========================================================
+    // =========================================================
   // CUSTOMERS
   // =========================================================
 
@@ -715,20 +757,30 @@ class AppDatabase {
 
   Future<int> updateCustomer(int id, Map<String, dynamic> data) async {
     final db = await database;
-    return db.update('customers', data, where: 'id = ?', whereArgs: [id]);
+    return db.update(
+      'customers',
+      data,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   Future<int> deleteCustomer(int id) async {
     final db = await database;
     return db.update(
       'customers',
-      {'isActive': 0, 'updatedAt': DateTime.now().toIso8601String()},
+      {
+        'isActive': 0,
+        'updatedAt': DateTime.now().toIso8601String(),
+      },
       where: 'id = ?',
       whereArgs: [id],
     );
   }
 
-  Future<List<Map<String, dynamic>>> getCustomers({String search = ''}) async {
+  Future<List<Map<String, dynamic>>> getCustomers({
+    String search = '',
+  }) async {
     final db = await database;
 
     if (search.trim().isEmpty) {
@@ -742,7 +794,10 @@ class AppDatabase {
     return db.query(
       'customers',
       where: 'isActive = 1 AND (name LIKE ? OR phone LIKE ?)',
-      whereArgs: ['%${search.trim()}%', '%${search.trim()}%'],
+      whereArgs: [
+        '%${search.trim()}%',
+        '%${search.trim()}%',
+      ],
       orderBy: 'name COLLATE NOCASE ASC',
     );
   }
@@ -755,10 +810,13 @@ class AppDatabase {
       whereArgs: [id],
       limit: 1,
     );
+
     return rows.isEmpty ? null : rows.first;
   }
 
-  Future<List<Map<String, dynamic>>> getCustomerTransactions(int customerId) async {
+  Future<List<Map<String, dynamic>>> getCustomerTransactions(
+    int customerId,
+  ) async {
     final db = await database;
     return db.query(
       'customer_transactions',
@@ -768,13 +826,55 @@ class AppDatabase {
     );
   }
 
-  Future<int> addCustomerTransaction(Map<String, dynamic> data) async {
+  Future<int> addCustomerTransaction(
+    Map<String, dynamic> data,
+  ) async {
     final db = await database;
-    return db.insert('customer_transactions', data);
+
+    final customerId = (data['customerId'] as num?)?.toInt();
+    final amount = (data['amount'] as num?)?.toInt() ?? 0;
+    final type = data['type']?.toString() ?? '';
+
+    if (customerId == null) {
+      throw ArgumentError('مشتری انتخاب نشده است.');
+    }
+
+    if (type != 'debt' && type != 'payment') {
+      throw ArgumentError('نوع تراکنش مشتری معتبر نیست.');
+    }
+
+    if (amount <= 0) {
+      throw ArgumentError('مبلغ تراکنش باید بیشتر از صفر باشد.');
+    }
+
+    final customer = await db.query(
+      'customers',
+      columns: ['id'],
+      where: 'id = ? AND isActive = 1',
+      whereArgs: [customerId],
+      limit: 1,
+    );
+
+    if (customer.isEmpty) {
+      throw ArgumentError('مشتری وجود ندارد یا غیرفعال است.');
+    }
+
+    final transactionData = Map<String, dynamic>.from(data)
+      ..remove('id')
+      ..['customerId'] = customerId
+      ..['amount'] = amount
+      ..['type'] = type
+      ..['createdAt'] ??= DateTime.now().toIso8601String();
+
+    return db.insert(
+      'customer_transactions',
+      transactionData,
+    );
   }
 
   Future<int> getCustomerBalance(int customerId) async {
     final db = await database;
+
     final rows = await db.rawQuery('''
       SELECT COALESCE(SUM(
         CASE
@@ -783,13 +883,16 @@ class AppDatabase {
           ELSE 0
         END
       ), 0) AS balance
-      FROM customer_transactions WHERE customerId = ?
+      FROM customer_transactions
+      WHERE customerId = ?
     ''', [customerId]);
+
     return (rows.first['balance'] as num?)?.toInt() ?? 0;
   }
 
   Future<List<Map<String, dynamic>>> getCustomersWithBalances() async {
     final db = await database;
+
     return db.rawQuery('''
       SELECT c.*, COALESCE(SUM(
         CASE
@@ -815,14 +918,26 @@ class AppDatabase {
     return db.insert('expenses', data);
   }
 
-  Future<int> updateExpense(int id, Map<String, dynamic> data) async {
+  Future<int> updateExpense(
+    int id,
+    Map<String, dynamic> data,
+  ) async {
     final db = await database;
-    return db.update('expenses', data, where: 'id = ?', whereArgs: [id]);
+    return db.update(
+      'expenses',
+      data,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   Future<int> deleteExpense(int id) async {
     final db = await database;
-    return db.delete('expenses', where: 'id = ?', whereArgs: [id]);
+    return db.delete(
+      'expenses',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   Future<List<Map<String, dynamic>>> getExpenses({
@@ -869,10 +984,13 @@ class AppDatabase {
   Future<int> getExpensesTotalToday() async {
     final db = await database;
     final today = DateTime.now().toIso8601String().substring(0, 10);
+
     final result = await db.rawQuery(
-      'SELECT COALESCE(SUM(amount), 0) AS total FROM expenses WHERE expenseDate LIKE ?',
+      'SELECT COALESCE(SUM(amount), 0) AS total '
+      'FROM expenses WHERE expenseDate LIKE ?',
       ['$today%'],
     );
+
     return (result.first['total'] as num?)?.toInt() ?? 0;
   }
 
@@ -880,14 +998,20 @@ class AppDatabase {
     final db = await database;
     final now = DateTime.now();
     final month = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+
     final result = await db.rawQuery(
-      'SELECT COALESCE(SUM(amount), 0) AS total FROM expenses WHERE expenseDate LIKE ?',
+      'SELECT COALESCE(SUM(amount), 0) AS total '
+      'FROM expenses WHERE expenseDate LIKE ?',
       ['$month%'],
     );
+
     return (result.first['total'] as num?)?.toInt() ?? 0;
   }
 
-  Future<int> getExpensesTotal({String? fromDate, String? toDate}) async {
+  Future<int> getExpensesTotal({
+    String? fromDate,
+    String? toDate,
+  }) async {
     final db = await database;
     final conditions = <String>[];
     final args = <dynamic>[];
@@ -910,14 +1034,164 @@ class AppDatabase {
 
     return (result.first['total'] as num?)?.toInt() ?? 0;
   }
-              AND paymentMethod = 'cheque'
+
+  // =========================================================
+  // SUPPLIERS
+  // =========================================================
+
+  Future<int> insertSupplier(Map<String, dynamic> data) async {
+    final db = await database;
+    return db.insert('suppliers', data);
+  }
+
+  Future<int> updateSupplier(
+    int id,
+    Map<String, dynamic> data,
+  ) async {
+    final db = await database;
+    return db.update(
+      'suppliers',
+      data,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> deleteSupplier(int id) async {
+    final db = await database;
+    return db.update(
+      'suppliers',
+      {
+        'isActive': 0,
+        'updatedAt': DateTime.now().toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getSuppliers({
+    String search = '',
+  }) async {
+    final db = await database;
+
+    if (search.trim().isEmpty) {
+      return db.query(
+        'suppliers',
+        where: 'isActive = 1',
+        orderBy: 'name COLLATE NOCASE ASC',
+      );
+    }
+
+    return db.query(
+      'suppliers',
+      where: 'isActive = 1 AND (name LIKE ? OR phone LIKE ?)',
+      whereArgs: [
+        '%${search.trim()}%',
+        '%${search.trim()}%',
+      ],
+      orderBy: 'name COLLATE NOCASE ASC',
+    );
+  }
+
+  Future<Map<String, dynamic>?> getSupplierById(int id) async {
+    final db = await database;
+    final rows = await db.query(
+      'suppliers',
+      where: 'id = ? AND isActive = 1',
+      whereArgs: [id],
+      limit: 1,
+    );
+
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<List<Map<String, dynamic>>> getSupplierTransactions(
+    int supplierId,
+  ) async {
+    final db = await database;
+    return db.query(
+      'supplier_transactions',
+      where: 'supplierId = ?',
+      whereArgs: [supplierId],
+      orderBy: 'createdAt DESC, id DESC',
+    );
+  }
+
+  Future<int> addSupplierTransaction(
+    Map<String, dynamic> data,
+  ) async {
+    final db = await database;
+
+    final supplierId = (data['supplierId'] as num?)?.toInt();
+    final type = data['type']?.toString() ?? '';
+    final amount = (data['amount'] as num?)?.toInt() ?? 0;
+    final paymentMethod = data['paymentMethod']?.toString() ?? 'cash';
+
+    if (supplierId == null) {
+      throw ArgumentError('تأمین‌کننده انتخاب نشده است.');
+    }
+
+    if (type != 'purchase' && type != 'payment') {
+      throw ArgumentError('نوع تراکنش تأمین‌کننده معتبر نیست.');
+    }
+
+    if (amount <= 0) {
+      throw ArgumentError('مبلغ تراکنش باید بیشتر از صفر باشد.');
+    }
+
+    if (type == 'payment' &&
+        paymentMethod != 'cash' &&
+        paymentMethod != 'cheque') {
+      throw ArgumentError('روش پرداخت معتبر نیست.');
+    }
+
+    return db.transaction((txn) async {
+      final supplier = await txn.query(
+        'suppliers',
+        columns: ['id'],
+        where: 'id = ? AND isActive = 1',
+        whereArgs: [supplierId],
+        limit: 1,
+      );
+
+      if (supplier.isEmpty) {
+        throw ArgumentError(
+          'تأمین‌کننده وجود ندارد یا غیرفعال است.',
+        );
+      }
+
+      if (type == 'payment') {
+        final balanceRows = await txn.rawQuery('''
+          SELECT COALESCE(SUM(
+            CASE
+              WHEN type = 'purchase' THEN amount
+              WHEN type = 'payment' AND (
+                COALESCE(paymentMethod, 'cash') != 'cheque'
+                OR COALESCE(chequeStatus, 'pending') = 'cleared'
+              ) THEN -amount
+              ELSE 0
+            END
+          ), 0) AS balance
+          FROM supplier_transactions
+          WHERE supplierId = ?
+        ''', [supplierId]);
+
+        final pendingRows = await txn.rawQuery('''
+          SELECT COALESCE(SUM(amount), 0) AS pending
+          FROM supplier_transactions
+          WHERE supplierId = ?
+            AND type = 'payment'
+            AND paymentMethod = 'cheque'
             AND COALESCE(chequeStatus, 'pending') = 'pending'
         ''', [supplierId]);
 
         final balance =
             (balanceRows.first['balance'] as num?)?.toInt() ?? 0;
+
         final pending =
             (pendingRows.first['pending'] as num?)?.toInt() ?? 0;
+
         final available = balance - pending;
 
         if (available <= 0) {
@@ -930,29 +1204,52 @@ class AppDatabase {
         if (amount > available) {
           throw ArgumentError(
             'مبلغ پرداخت بیشتر از مانده قابل پرداخت است. '
-            'مانده بدهی: $balance تومان، چک‌های در انتظار: $pending تومان، '
+            'مانده بدهی: $balance تومان، '
+            'چک‌های در انتظار: $pending تومان، '
             'مانده قابل پرداخت: $available تومان',
           );
         }
       }
 
-      final transactionData = Map<String, dynamic>.from(data);
-      transactionData['createdAt'] ??= DateTime.now().toIso8601String();
+      final transactionData = Map<String, dynamic>.from(data)
+        ..remove('id')
+        ..['supplierId'] = supplierId
+        ..['type'] = type
+        ..['amount'] = amount
+        ..['createdAt'] ??= DateTime.now().toIso8601String();
 
-      // برای پرداخت نقدی chequeStatus را ارسال نکن؛
-      // از NULL شدن ستون NOT NULL جلوگیری می‌شود.
       if (type == 'payment' && paymentMethod == 'cheque') {
-        transactionData['chequeStatus'] ??= 'pending';
+        final status =
+            transactionData['chequeStatus']?.toString() ?? 'pending';
+
+        if (status != 'pending' && status != 'cleared') {
+          throw ArgumentError('وضعیت چک معتبر نیست.');
+        }
+
+        transactionData['paymentMethod'] = 'cheque';
+        transactionData['chequeStatus'] = status;
       } else {
         transactionData.remove('chequeStatus');
+        transactionData.remove('chequeStatusUpdatedAt');
+        transactionData.remove('chequeStatusNote');
+
+        if (type == 'payment') {
+          transactionData['paymentMethod'] = 'cash';
+          transactionData.remove('chequeNumber');
+          transactionData.remove('chequeBank');
+        }
       }
 
-      return txn.insert('supplier_transactions', transactionData);
+      return txn.insert(
+        'supplier_transactions',
+        transactionData,
+      );
     });
   }
 
   Future<int> getSupplierBalance(int supplierId) async {
     final db = await database;
+
     final rows = await db.rawQuery('''
       SELECT COALESCE(SUM(
         CASE
@@ -967,11 +1264,13 @@ class AppDatabase {
       FROM supplier_transactions
       WHERE supplierId = ?
     ''', [supplierId]);
+
     return (rows.first['balance'] as num?)?.toInt() ?? 0;
   }
 
   Future<List<Map<String, dynamic>>> getSuppliersWithBalances() async {
     final db = await database;
+
     return db.rawQuery('''
       SELECT s.*, COALESCE(SUM(
         CASE
@@ -993,6 +1292,7 @@ class AppDatabase {
 
   Future<int> getTotalSupplierDebt() async {
     final db = await database;
+
     final rows = await db.rawQuery('''
       SELECT COALESCE(SUM(
         CASE
@@ -1006,10 +1306,10 @@ class AppDatabase {
       ), 0) AS total
       FROM supplier_transactions
     ''');
+
     return (rows.first['total'] as num?)?.toInt() ?? 0;
   }
-
-  // =========================================================
+    // =========================================================
   // PURCHASE INVOICES
   // =========================================================
 
@@ -1024,13 +1324,16 @@ class AppDatabase {
     }
 
     return db.transaction((txn) async {
-      final invoiceNumber = invoice['invoiceNumber']?.toString().trim() ?? '';
+      final invoiceNumber =
+          invoice['invoiceNumber']?.toString().trim() ?? '';
+
       final subtotal = (invoice['subtotal'] as num?)?.toInt() ?? 0;
       final discount = (invoice['discount'] as num?)?.toInt() ?? 0;
       final total = (invoice['total'] as num?)?.toInt() ?? 0;
       final paid = (invoice['paidAmount'] as num?)?.toInt() ?? 0;
-      final supplierId = invoice['supplierId'] as int?;
-      final paymentMethod = invoice['paymentMethod']?.toString() ?? 'cash';
+      final supplierId = (invoice['supplierId'] as num?)?.toInt();
+      final paymentMethod =
+          invoice['paymentMethod']?.toString() ?? 'cash';
 
       if (invoiceNumber.isEmpty) {
         throw ArgumentError('شماره فاکتور خرید وارد نشده است.');
@@ -1041,20 +1344,24 @@ class AppDatabase {
       }
 
       if (discount > subtotal) {
-        throw ArgumentError('تخفیف نمی‌تواند بیشتر از مبلغ فاکتور باشد.');
+        throw ArgumentError(
+          'تخفیف نمی‌تواند بیشتر از مبلغ فاکتور باشد.',
+        );
       }
 
       if (total != subtotal - discount) {
-        throw ArgumentError('مبلغ نهایی فاکتور با تخفیف مطابقت ندارد.');
+        throw ArgumentError(
+          'مبلغ نهایی فاکتور با تخفیف مطابقت ندارد.',
+        );
       }
 
       if (paid > total) {
-        throw ArgumentError('مبلغ پرداختی نمی‌تواند بیشتر از مبلغ فاکتور باشد.');
+        throw ArgumentError(
+          'مبلغ پرداختی نمی‌تواند بیشتر از مبلغ فاکتور باشد.',
+        );
       }
 
-      if (paid > 0 &&
-          paymentMethod != 'cash' &&
-          paymentMethod != 'cheque') {
+      if (paymentMethod != 'cash' && paymentMethod != 'cheque') {
         throw ArgumentError('روش پرداخت فاکتور معتبر نیست.');
       }
 
@@ -1062,12 +1369,16 @@ class AppDatabase {
       var calculatedSubtotal = 0;
 
       for (final rawItem in items) {
-        final quantity = (rawItem['quantity'] as num?)?.toDouble() ?? 0;
+        final quantity =
+            (rawItem['quantity'] as num?)?.toDouble() ?? 0;
+
         final price =
             (rawItem['unitPurchasePrice'] as num?)?.toInt() ?? 0;
 
         if (!quantity.isFinite || quantity <= 0 || price < 0) {
-          throw ArgumentError('مقدار یا قیمت کالا در فاکتور معتبر نیست.');
+          throw ArgumentError(
+            'مقدار یا قیمت کالا در فاکتور معتبر نیست.',
+          );
         }
 
         calculatedSubtotal += (quantity * price).round();
@@ -1075,13 +1386,16 @@ class AppDatabase {
 
       if (calculatedSubtotal != subtotal) {
         throw ArgumentError(
-          'جمع اقلام فاکتور ($calculatedSubtotal) با مبلغ ثبت‌شده ($subtotal) برابر نیست.',
+          'جمع اقلام فاکتور ($calculatedSubtotal) '
+          'با مبلغ ثبت‌شده ($subtotal) برابر نیست.',
         );
       }
 
+      // بررسی تأمین‌کننده و کنترل مانده حساب
       if (supplierId != null) {
         final supplier = await txn.query(
           'suppliers',
+          columns: ['id'],
           where: 'id = ? AND isActive = 1',
           whereArgs: [supplierId],
           limit: 1,
@@ -1093,7 +1407,7 @@ class AppDatabase {
           );
         }
 
-        // چک‌های قبلی در انتظار وصول
+        // چک‌های قبلی که هنوز وصول نشده‌اند
         final pendingRows = await txn.rawQuery('''
           SELECT COALESCE(SUM(amount), 0) AS pending
           FROM supplier_transactions
@@ -1106,7 +1420,7 @@ class AppDatabase {
         final pending =
             (pendingRows.first['pending'] as num?)?.toInt() ?? 0;
 
-        // مانده فعلی قبل از فاکتور
+        // مانده فعلی حساب تأمین‌کننده
         final balanceRows = await txn.rawQuery('''
           SELECT COALESCE(SUM(
             CASE
@@ -1125,13 +1439,20 @@ class AppDatabase {
         final currentBalance =
             (balanceRows.first['balance'] as num?)?.toInt() ?? 0;
 
-        // پرداخت نقدی بدهی را کاهش می‌دهد.
-        // چک پرداختی تعهد است و تا وصول، بدهی را کاهش نمی‌دهد.
+        // پرداخت نقدی فوراً بدهی را کم می‌کند.
         final cashPaid = paymentMethod == 'cash' ? paid : 0;
-        final newPendingCheque = paymentMethod == 'cheque' ? paid : 0;
+
+        // چک تا زمان وصول، بدهی را کم نمی‌کند؛
+        // اما برای جلوگیری از پرداخت بیش از بدهی، تعهد آن لحاظ می‌شود.
+        final newPendingCheque =
+            paymentMethod == 'cheque' ? paid : 0;
 
         final availableAfterInvoice =
-            currentBalance + total - cashPaid - pending - newPendingCheque;
+            currentBalance +
+            total -
+            cashPaid -
+            pending -
+            newPendingCheque;
 
         if (availableAfterInvoice < 0) {
           throw ArgumentError(
@@ -1141,54 +1462,94 @@ class AppDatabase {
         }
       }
 
-      final invoiceData = Map<String, dynamic>.from(invoice)
-        ..remove('id')
-        ..remove('supplierName')
-        ..remove('paymentDueDate')
-        ..remove('chequeNumber')
-        ..remove('chequeBank');
-
-      final invoiceId = await txn.insert('purchase_invoices', invoiceData);
       final now = DateTime.now().toIso8601String();
 
+      // فقط ستون‌های معتبر جدول فاکتور ذخیره می‌شوند.
+      final invoiceData = <String, dynamic>{
+        'invoiceNumber': invoiceNumber,
+        'supplierId': supplierId,
+        'subtotal': subtotal,
+        'discount': discount,
+        'total': total,
+        'paidAmount': paid,
+        'paymentMethod': paymentMethod,
+        'notes': invoice['notes'],
+        'invoiceDate': invoice['invoiceDate'],
+        'createdAt': invoice['createdAt'] ?? now,
+      };
+
+      if (invoiceData['invoiceDate'] == null ||
+          invoiceData['invoiceDate'].toString().trim().isEmpty) {
+        throw ArgumentError('تاریخ فاکتور خرید مشخص نشده است.');
+      }
+
+      final invoiceId = await txn.insert(
+        'purchase_invoices',
+        invoiceData,
+      );
+
+      // ثبت اقلام فاکتور و افزایش موجودی کالاها
       for (final rawItem in items) {
-        final item = Map<String, dynamic>.from(rawItem);
-        final quantity = (item['quantity'] as num?)?.toDouble() ?? 0;
+        final quantity =
+            (rawItem['quantity'] as num?)?.toDouble() ?? 0;
+
         final price =
-            (item['unitPurchasePrice'] as num?)?.toInt() ?? 0;
+            (rawItem['unitPurchasePrice'] as num?)?.toInt() ?? 0;
+
         final lineTotal = (quantity * price).round();
 
-        item
-          ..remove('id')
-          ..remove('invoiceId')
-          ..['invoiceId'] = invoiceId
-          ..['lineTotal'] = lineTotal;
+        final productId =
+            (rawItem['productId'] as num?)?.toInt();
 
-        await txn.insert('purchase_items', item);
+        final itemData = <String, dynamic>{
+          'invoiceId': invoiceId,
+          'productId': productId,
+          'productName': rawItem['productName'],
+          'unit': rawItem['unit'] ?? 'عدد',
+          'quantity': quantity,
+          'unitPurchasePrice': price,
+          'lineTotal': lineTotal,
+        };
 
-        final productId = rawItem['productId'] as int?;
+        if (itemData['productName'] == null ||
+            itemData['productName'].toString().trim().isEmpty) {
+          throw ArgumentError(
+            'نام یکی از کالاهای فاکتور مشخص نشده است.',
+          );
+        }
+
+        await txn.insert('purchase_items', itemData);
 
         if (productId != null) {
           final product = await txn.query(
             'products',
+            columns: ['id'],
             where: 'id = ?',
             whereArgs: [productId],
             limit: 1,
           );
 
           if (product.isEmpty) {
-            throw ArgumentError('کالای انتخاب‌شده وجود ندارد.');
+            throw ArgumentError(
+              'کالای انتخاب‌شده وجود ندارد.',
+            );
           }
 
           await txn.rawUpdate(
-            'UPDATE products SET stock = stock + ?, purchasePrice = ?, updatedAt = ? WHERE id = ?',
+            '''
+            UPDATE products
+            SET stock = stock + ?,
+                purchasePrice = ?,
+                updatedAt = ?
+            WHERE id = ?
+            ''',
             [quantity, price, now, productId],
           );
         }
       }
 
+      // ثبت تراکنش بدهی فاکتور برای تأمین‌کننده
       if (supplierId != null) {
-        // ثبت بدهی فاکتور خرید
         await txn.insert('supplier_transactions', {
           'supplierId': supplierId,
           'type': 'purchase',
@@ -1202,7 +1563,7 @@ class AppDatabase {
           'createdAt': now,
         });
 
-        // پرداخت همزمان با فاکتور
+        // ثبت پرداخت همزمان با فاکتور
         if (paid > 0) {
           final paymentData = <String, dynamic>{
             'supplierId': supplierId,
@@ -1223,13 +1584,14 @@ class AppDatabase {
             'createdAt': now,
           };
 
-          // وضعیت چک فقط برای پرداخت چکی ثبت می‌شود.
-          // برای پرداخت نقدی مقدار null ارسال نمی‌کنیم.
           if (paymentMethod == 'cheque') {
             paymentData['chequeStatus'] = 'pending';
           }
 
-          await txn.insert('supplier_transactions', paymentData);
+          await txn.insert(
+            'supplier_transactions',
+            paymentData,
+          );
         }
       }
 
@@ -1260,11 +1622,18 @@ class AppDatabase {
       WHERE p.invoiceNumber LIKE ? OR s.name LIKE ?
       ORDER BY p.invoiceDate DESC, p.id DESC
       LIMIT ?
-    ''', ['%${search.trim()}%', '%${search.trim()}%', limit]);
+    ''', [
+      '%${search.trim()}%',
+      '%${search.trim()}%',
+      limit,
+    ]);
   }
 
-  Future<Map<String, dynamic>?> getPurchaseInvoiceById(int id) async {
+  Future<Map<String, dynamic>?> getPurchaseInvoiceById(
+    int id,
+  ) async {
     final db = await database;
+
     final rows = await db.rawQuery('''
       SELECT p.*, s.name AS supplierName
       FROM purchase_invoices p
@@ -1272,11 +1641,15 @@ class AppDatabase {
       WHERE p.id = ?
       LIMIT 1
     ''', [id]);
+
     return rows.isEmpty ? null : rows.first;
   }
 
-  Future<List<Map<String, dynamic>>> getPurchaseItems(int invoiceId) async {
+  Future<List<Map<String, dynamic>>> getPurchaseItems(
+    int invoiceId,
+  ) async {
     final db = await database;
+
     return db.query(
       'purchase_items',
       where: 'invoiceId = ?',
