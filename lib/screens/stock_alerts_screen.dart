@@ -20,10 +20,13 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
   String _filter = 'all';
 
   Future<void> _loadData() async {
+    if (!mounted) return;
+
     setState(() => _loading = true);
 
     try {
       final result = await _repository.getAll();
+
       if (!mounted) return;
 
       setState(() {
@@ -32,6 +35,7 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
       });
     } catch (e) {
       if (!mounted) return;
+
       setState(() => _loading = false);
     }
   }
@@ -56,7 +60,7 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
         return _healthyStock;
       default:
         return [..._outOfStock, ..._lowStock]
-          ..sort((a, b) => a.stock.compareTo(b.stock);
+          ..sort((a, b) => a.stock.compareTo(b.stock));
     }
   }
 
@@ -124,7 +128,10 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
                     const SizedBox(height: 20),
                     const Text(
                       'فیلتر کالاها',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Wrap(
@@ -155,9 +162,10 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
                               ),
                             ],
                           ),
-                        )
-                      else
-                        ..._filteredProducts.map(_productCard),
+                        ),
+                      )
+                    else
+                      ..._filteredProducts.map(_productCard),
                   ],
                 ),
               ),
@@ -173,7 +181,10 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
   }) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+        padding: const EdgeInsets.symmetric(
+          vertical: 14,
+          horizontal: 8,
+        ),
         child: Column(
           children: [
             Icon(icon, color: color, size: 25),
@@ -187,8 +198,11 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
               ),
             ),
             const SizedBox(height: 4),
-            Text(title, textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 11)),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 11),
+            ),
           ],
         ),
       ),
@@ -225,7 +239,7 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Text(
-            '$status • حداقل موجودی: ${SabzinehFormatters.quantity(product.minStock)} ${product.unit}",
+            '$status • حداقل موجودی: ${SabzinehFormatters.quantity(product.minStock)} ${product.unit}',
           ),
         ),
         trailing: Column(
@@ -240,7 +254,10 @@ class _StockAlertsScreenState extends State<StockAlertsScreen> {
                 fontWeight: FontWeight.bold,
               ),
             ),
-            Text(product.unit, style: const TextStyle(fontSize: 11)),
+            Text(
+              product.unit,
+              style: const TextStyle(fontSize: 11),
+            ),
           ],
         ),
       ),
