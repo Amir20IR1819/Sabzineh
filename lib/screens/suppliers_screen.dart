@@ -965,15 +965,15 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                                       }
                                     },
                                     itemBuilder: (context) => [
-                                      const PopupMenuItem<String>(
+                                      PopupMenuItem<String>(
                                         value: 'edit',
                                         child: Text('ویرایش'),
                                       ),
-                                      const PopupMenuItem<String>(
+                                      PopupMenuItem<String>(
                                         value: 'payment',
                                         child: Text('ثبت پرداخت'),
                                       ),
-                                      const PopupMenuItem<String>(
+                                      PopupMenuItem<String>(
                                         value: 'deactivate',
                                         child: Text('غیرفعال‌سازی'),
                                       ),
