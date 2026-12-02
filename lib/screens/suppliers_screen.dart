@@ -798,7 +798,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
       body: RefreshIndicator(
         onRefresh: _loadData,
         child: _loading
-            ? const ListView(
+            ? ListView(
                 physics: AlwaysScrollableScrollPhysics(),
                 children: [
                   SizedBox(
