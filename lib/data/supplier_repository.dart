@@ -1,4 +1,4 @@
-```dart
+
 import '../models/supplier.dart';
 import 'database.dart';
 
@@ -37,9 +37,10 @@ class SupplierRepository {
     }
 
     final data = supplier.toMap()
-      ..remove('id')
-      ..['name'] = supplier.name.trim()
-      ..['updatedAt'] = DateTime.now().toIso8601String();
+      ..remove('id');
+
+    data['name'] = supplier.name.trim();
+    data['updatedAt'] = DateTime.now().toIso8601String();
 
     return _db.updateSupplier(supplier.id!, data);
   }
@@ -126,7 +127,8 @@ class SupplierRepository {
 
     final isCheque = paymentMethod == 'cheque';
 
-    if (isCheque && (chequeNumber == null || chequeNumber.trim().isEmpty)) {
+    if (isCheque &&
+        (chequeNumber == null || chequeNumber.trim().isEmpty)) {
       throw Exception('شماره چک را وارد کن.');
     }
 
@@ -155,4 +157,3 @@ class SupplierRepository {
   Future<List<Map<String, dynamic>>> getSuppliersWithBalances() =>
       _db.getSuppliersWithBalances();
 }
-```
