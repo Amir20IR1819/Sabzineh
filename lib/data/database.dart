@@ -82,10 +82,10 @@ class AppDatabase {
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS settings (
-        key TEXT PRIMARYPRIMARY KEY,
+        key TEXT PRIMARY KEY,
         value TEXT NOT NULL
       )
-    '''.replace('PRIMARYPRIMARY', 'PRIMARY'));
+    ''');
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS price_history (
@@ -115,7 +115,7 @@ class AppDatabase {
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS sale_items (
-        id INTEGER PRIMARY PRIMARY KEY AUTOINCREMENT,
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
         saleId INTEGER NOT NULL,
         productId INTEGER,
         productName TEXT NOT NULL,
@@ -126,7 +126,7 @@ class AppDatabase {
         isWeighted INTEGER NOT NULL DEFAULT 0,
         FOREIGN KEY(saleId) REFERENCES sales(id) ON DELETE CASCADE
       )
-    '''.replace('PRIMARY PRIMARY', 'PRIMARY'));
+    ''');
 
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_products_name ON products(name)',
@@ -164,7 +164,7 @@ class AppDatabase {
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS customer_transactions (
-        id INTEGER PRIMARY PRIMARY KEY AUTOINCREMENT,
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
         customerId INTEGER NOT NULL,
         type TEXT NOT NULL,
         amount INTEGER NOT NULL,
@@ -173,7 +173,7 @@ class AppDatabase {
         createdAt TEXT NOT NULL,
         FOREIGN KEY(customerId) REFERENCES customers(id) ON DELETE CASCADE
       )
-    '''.replace('PRIMARY PRIMARY', 'PRIMARY'));
+    ''');
 
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_customers_name ON customers(name)',
@@ -358,8 +358,7 @@ class AppDatabase {
       );
     }
   }
-
-  // =========================================================
+    // =========================================================
   // PRODUCTS
   // =========================================================
 
@@ -646,7 +645,46 @@ class AppDatabase {
     );
   }
 
-  Future<int> getSalesTotalToday() async {
+  Future<int> deleteSale(int saleId) async {
+    final db = await database;
+
+    return db.transaction((txn) async {
+      final items = await txn.query(
+        'sale_items',
+        where: 'saleId = ?',
+        whereArgs: [saleId],
+      );
+
+      for (final item in items) {
+        final productId = item['productId'];
+        if (productId == null) continue;
+
+        final quantity = (item['quantity'] as num?)?.toDouble() ?? 0;
+
+        await txn.rawUpdate(
+          '''
+          UPDATE products
+          SET stock = stock + ?, updatedAt = ?
+          WHERE id = ?
+          ''',
+          [quantity, DateTime.now().toIso8601String(), productId],
+        );
+      }
+
+      await txn.delete(
+        'sale_items',
+        where: 'saleId = ?',
+        whereArgs: [saleId],
+      );
+
+      return txn.delete(
+        'sales',
+        where: 'id = ?',
+        whereArgs: [saleId],
+      );
+    });
+  }
+    Future<int> getSalesTotalToday() async {
     final db = await database;
     final today = DateTime.now().toIso8601String().substring(0, 10);
     final rows = await db.rawQuery(
@@ -872,133 +910,7 @@ class AppDatabase {
 
     return (result.first['total'] as num?)?.toInt() ?? 0;
   }
-
-  // =========================================================
-  // SUPPLIERS
-  // =========================================================
-
-  Future<List<Map<String, dynamic>>> getSuppliers({String search = ''}) async {
-    final db = await database;
-
-    if (search.trim().isEmpty) {
-      return db.query(
-        'suppliers',
-        where: 'isActive = 1',
-        orderBy: 'name COLLATE NOCASE ASC',
-      );
-    }
-
-    return db.query(
-      'suppliers',
-      where: 'isActive = 1 AND (name LIKE ? OR phone LIKE ?)',
-      whereArgs: ['%${search.trim()}%', '%${search.trim()}%'],
-      orderBy: 'name COLLATE NOCASE ASC',
-    );
-  }
-
-  Future<Map<String, dynamic>?> getSupplierById(int id) async {
-    final db = await database;
-    final rows = await db.query(
-      'suppliers',
-      where: 'id = ?',
-      whereArgs: [id],
-      limit: 1,
-    );
-    return rows.isEmpty ? null : rows.first;
-  }
-
-  Future<int> insertSupplier(Map<String, dynamic> data) async {
-    final db = await database;
-    return db.insert('suppliers', data);
-  }
-
-  Future<int> updateSupplier(int id, Map<String, dynamic> data) async {
-    final db = await database;
-    return db.update('suppliers', data, where: 'id = ?', whereArgs: [id]);
-  }
-
-  Future<int> deleteSupplier(int id) async {
-    final db = await database;
-    return db.update(
-      'suppliers',
-      {'isActive': 0, 'updatedAt': DateTime.now().toIso8601String()},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-  }
-
-  Future<List<Map<String, dynamic>>> getSupplierTransactions(int supplierId) async {
-    final db = await database;
-    return db.query(
-      'supplier_transactions',
-      where: 'supplierId = ?',
-      whereArgs: [supplierId],
-      orderBy: 'createdAt DESC, id DESC',
-    );
-  }
-
-  /// ثبت تراکنش تأمین‌کننده و کنترل مبلغ پرداخت با درنظرگرفتن چک‌های در انتظار.
-  Future<int> addSupplierTransaction(Map<String, dynamic> data) async {
-    final db = await database;
-
-    final type = data['type']?.toString();
-    final amount = (data['amount'] as num?)?.toInt() ?? 0;
-    final supplierId = data['supplierId'] as int?;
-    final paymentMethod = data['paymentMethod']?.toString() ?? 'cash';
-
-    if (supplierId == null) {
-      throw ArgumentError('تأمین‌کننده مشخص نشده است.');
-    }
-
-    if (amount <= 0) {
-      throw ArgumentError('مبلغ تراکنش باید بیشتر از صفر باشد.');
-    }
-
-    if (type != 'purchase' && type != 'payment') {
-      throw ArgumentError('نوع تراکنش تأمین‌کننده معتبر نیست.');
-    }
-
-    if (type == 'payment' &&
-        paymentMethod != 'cash' &&
-        paymentMethod != 'cheque') {
-      throw ArgumentError('روش پرداخت معتبر نیست.');
-    }
-
-    return db.transaction((txn) async {
-      final supplier = await txn.query(
-        'suppliers',
-        columns: ['id'],
-        where: 'id = ?',
-        whereArgs: [supplierId],
-        limit: 1,
-      );
-
-      if (supplier.isEmpty) {
-        throw ArgumentError('تأمین‌کننده وجود ندارد.');
-      }
-
-      if (type == 'payment') {
-        final balanceRows = await txn.rawQuery('''
-          SELECT COALESCE(SUM(
-            CASE
-              WHEN type = 'purchase' THEN amount
-              WHEN type = 'payment' AND (
-                COALESCE(paymentMethod, 'cash') != 'cheque'
-                OR COALESCE(chequeStatus, 'pending') = 'cleared'
-              ) THEN -amount
-              ELSE 0
-            END
-          ), 0) AS balance
-          FROM supplier_transactions
-          WHERE supplierId = ?
-        ''', [supplierId]);
-
-        final pendingRows = await txn.rawQuery('''
-          SELECT COALESCE(SUM(amount), 0) AS pending
-          FROM supplier_transactions
-          WHERE supplierId = ?
-            AND type = 'payment'
-            AND paymentMethod = 'cheque'
+              AND paymentMethod = 'cheque'
             AND COALESCE(chequeStatus, 'pending') = 'pending'
         ''', [supplierId]);
 
