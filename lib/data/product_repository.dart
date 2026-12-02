@@ -41,16 +41,16 @@ class ProductRepository {
   }
 
   Future<int> add(Product product) async {
-    final barcode = product.barcode?.trim();
+    final barcode = product.barcode.trim();
 
-    if (barcode != null && barcode.isNotEmpty) {
+    if (barcode.isNotEmpty) {
       final existing = await findByBarcode(barcode);
       if (existing != null) {
         throw Exception('این بارکد قبلاً برای کالای دیگری ثبت شده است.');
       }
     }
 
-    final now = DateTime.now().toIso8601String();
+    final now = DateTime.now();
 
     final newProduct = product.copyWith(
       createdAt: now,
@@ -65,9 +65,9 @@ class ProductRepository {
       throw Exception('شناسه کالا برای ویرایش مشخص نیست.');
     }
 
-    final barcode = product.barcode?.trim();
+    final barcode = product.barcode.trim();
 
-    if (barcode != null && barcode.isNotEmpty) {
+    if (barcode.isNotEmpty) {
       final existing = await findByBarcode(barcode);
       if (existing != null && existing.id != product.id) {
         throw Exception('این بارکد قبلاً برای کالای دیگری ثبت شده است.');
@@ -75,13 +75,18 @@ class ProductRepository {
     }
 
     final oldProduct = await _db.getProductById(product.id!);
+
     if (oldProduct == null) {
       throw Exception('کالا در دیتابیس پیدا نشد.');
     }
 
+    final oldCreatedAt = DateTime.tryParse(
+      oldProduct['createdAt'] as String? ?? '',
+    ) ?? product.createdAt;
+
     final updated = product.copyWith(
-      createdAt: oldProduct['createdAt'] as String?,
-      updatedAt: DateTime.now().toIso8601String(),
+      createdAt: oldCreatedAt,
+      updatedAt: DateTime.now(),
     );
 
     final data = updated.toMap()
