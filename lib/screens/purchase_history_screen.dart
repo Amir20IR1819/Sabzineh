@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import '../data/purchase_repository.dart';
 
@@ -165,7 +166,7 @@ class _PurchaseHistoryScreenState extends State<PurchaseHistoryScreen> {
             Expanded(
               child: _summaryItem(
                 'جمع خریدها',
-                '${_money(total)} تومان",
+                '${_money(total)} تومان',
                 Icons.shopping_bag_outlined,
               ),
             ),
@@ -173,7 +174,7 @@ class _PurchaseHistoryScreenState extends State<PurchaseHistoryScreen> {
             Expanded(
               child: _summaryItem(
                 'بدهی خرید',
-                '${_money(remaining)} تومان",
+                '${_money(remaining)} تومان',
                 Icons.account_balance_wallet_outlined,
               ),
             ),
@@ -476,7 +477,7 @@ class _PurchaseDetailSheet extends StatelessWidget {
                                   item['productName']?.toString() ?? '',
                                 ),
                                 subtitle: Text(
-                                  '$quantity ${item['unit'] ?? ''} × ${money(unitPrice)} تومان",
+                                  '$quantity ${item['unit'] ?? ''} × ${money(unitPrice)} تومان',
                                 ),
                                 trailing: Text(
                                   '${money(lineTotal)} تومان',
