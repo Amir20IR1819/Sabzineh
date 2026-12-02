@@ -120,9 +120,9 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
 
     try {
       final parsed = DateTime.parse(value);
-      return '${parsed.year}/"
-          "${parsed.month.toString().padLeft(2, '0')}/"
-          "${parsed.day.toString().padLeft(2, '0')}";
+      return '${parsed.year}/'
+          '${parsed.month.toString().padLeft(2, '0')}/'
+          '${parsed.day.toString().padLeft(2, '0')}';
     } catch (_) {
       return value;
     }
@@ -964,16 +964,16 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                                         );
                                       }
                                     },
-                                    itemBuilder: (context) => const [
-                                      PopupMenuItem(
+                                    itemBuilder: (context) => [
+                                      const PopupMenuItem<String>(
                                         value: 'edit',
                                         child: Text('ویرایش'),
                                       ),
-                                      PopupMenuItem(
+                                      const PopupMenuItem<String>(
                                         value: 'payment',
                                         child: Text('ثبت پرداخت'),
                                       ),
-                                      PopupMenuItem(
+                                      const PopupMenuItem<String>(
                                         value: 'deactivate',
                                         child: Text('غیرفعال‌سازی'),
                                       ),
