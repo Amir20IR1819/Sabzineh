@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import '../data/database.dart';
 
@@ -96,7 +95,7 @@ class _SupplierPaymentsScreenState extends State<SupplierPaymentsScreen> {
       final previousId = _selectedSupplierId;
 
       final exists = previousId != null &&
-          result.any((s) => (s['id'] as num).toInt() == previousId;
+          result.any((s) => (s['id'] as num).toInt() == previousId);
 
       final selectedId = exists
           ? previousId
