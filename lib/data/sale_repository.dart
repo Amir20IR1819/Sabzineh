@@ -17,9 +17,11 @@ class SaleRepository {
     if (items.isEmpty) {
       throw Exception('فاکتور خالی است. ابتدا کالا اضافه کنید.');
     }
+
     if (discount < 0 || paid < 0) {
       throw Exception('مبلغ تخفیف یا پرداخت نامعتبر است.');
     }
+
     if (customerId != null && customerId <= 0) {
       throw Exception('مشتری انتخاب‌شده نامعتبر است.');
     }
@@ -28,24 +30,43 @@ class SaleRepository {
       if (item.quantity <= 0 || item.unitPrice < 0 || item.discount < 0) {
         throw Exception('اطلاعات یکی از کالاها نامعتبر است.');
       }
+
       if (item.discount > item.grossTotal) {
         throw Exception('تخفیف یک کالا از مبلغ آن بیشتر است.');
       }
 
       if (item.productId != null) {
         final product = await _db.getProductById(item.productId!);
-        if (product == null || (product['isActive'] as int? ?? 0) != 1) {
+
+        final isActiveValue = product?['isActive'];
+        final isActive = isActiveValue == true ||
+            isActiveValue == 1;
+
+        if (product == null || !isActive) {
           throw Exception('کالای ${item.productName} در دسترس نیست.');
         }
-        final stock = (product['stock'] as num?)?.toDouble() ?? 0;
+
+        final stock =
+            (product['stock'] as num?)?.toDouble() ?? 0;
+
         if (item.quantity > stock) {
-          throw Exception('موجودی ${item.productName} کافی نیست. موجودی: $stock');
+          throw Exception(
+            'موجودی ${item.productName} کافی نیست. موجودی: $stock',
+          );
         }
       }
     }
 
-    final subtotal = items.fold<int>(0, (sum, item) => sum + item.grossTotal);
-    final itemDiscounts = items.fold<int>(0, (sum, item) => sum + item.discount);
+    final subtotal = items.fold<int>(
+      0,
+      (sum, item) => sum + item.grossTotal,
+    );
+
+    final itemDiscounts = items.fold<int>(
+      0,
+      (sum, item) => sum + item.discount,
+    );
+
     final combinedDiscount = itemDiscounts + discount;
 
     if (combinedDiscount > subtotal) {
@@ -53,16 +74,21 @@ class SaleRepository {
     }
 
     final total = subtotal - combinedDiscount;
+
     if (paid > total) {
       throw Exception('مبلغ پرداختی نمی‌تواند بیشتر از مبلغ فاکتور باشد.');
     }
 
     final remaining = total - paid;
+
     if (remaining > 0 && customerId == null) {
-      throw Exception('برای فروش نسیه یا پرداخت ناقص، مشتری را انتخاب کنید.');
+      throw Exception(
+        'برای فروش نسیه یا پرداخت ناقص، مشتری را انتخاب کنید.',
+      );
     }
 
     final now = DateTime.now();
+
     final invoiceNumber =
         'SZ-${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}-'
         '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}-'
@@ -70,7 +96,9 @@ class SaleRepository {
 
     final sale = Sale(
       invoiceNumber: invoiceNumber,
-      customerName: customerName?.trim().isEmpty ? null : customerName?.trim(),
+      customerName: customerName?.trim().isEmpty
+          ? null
+          : customerName?.trim(),
       subtotal: subtotal,
       discount: combinedDiscount,
       total: total,
@@ -85,7 +113,6 @@ class SaleRepository {
       items.map((item) => item.toMap()).toList(),
     );
 
-    // Register remaining unpaid balance in the customer's ledger.
     if (remaining > 0 && customerId != null) {
       await _db.addCustomerTransaction({
         'customerId': customerId,
@@ -107,9 +134,12 @@ class SaleRepository {
 
   Future<Sale?> getDetails(int saleId) async {
     final saleRow = await _db.getSaleById(saleId);
+
     if (saleRow == null) return null;
+
     final itemRows = await _db.getSaleItems(saleId);
     final items = itemRows.map((row) => SaleItem.fromMap(row)).toList();
+
     return Sale.fromMap(saleRow, items: items);
   }
 
