@@ -89,6 +89,8 @@ class SaleRepository {
 
     final now = DateTime.now();
 
+    final normalizedCustomerName = customerName?.trim();
+
     final invoiceNumber =
         'SZ-${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}-'
         '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}-'
@@ -96,9 +98,10 @@ class SaleRepository {
 
     final sale = Sale(
       invoiceNumber: invoiceNumber,
-      customerName: customerName?.trim().isEmpty
+      customerName: normalizedCustomerName == null ||
+              normalizedCustomerName.isEmpty
           ? null
-          : customerName?.trim(),
+          : normalizedCustomerName,
       subtotal: subtotal,
       discount: combinedDiscount,
       total: total,
